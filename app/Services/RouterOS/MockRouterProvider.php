@@ -1,0 +1,352 @@
+<?php
+
+namespace App\Services\RouterOS;
+
+use App\Domain\Router\Contracts\RouterProviderInterface;
+use App\Domain\Router\DTO\ConnectionTestResultDTO;
+use App\Domain\Router\DTO\RemoteActionResultDTO;
+use App\Domain\Router\DTO\RouterMetricsDTO;
+use App\Domain\Router\DTO\RouterStatusDTO;
+use App\Models\ClientDevice;
+use App\Models\Router;
+
+class MockRouterProvider implements RouterProviderInterface
+{
+    public function driverName(): string
+    {
+        return 'mock';
+    }
+
+    public function isSimulated(): bool
+    {
+        return true;
+    }
+
+    public function testConnection(Router $router): ConnectionTestResultDTO
+    {
+        return new ConnectionTestResultDTO(
+            success: true,
+            isSimulated: true,
+            driver: 'mock',
+            status: 'simulated',
+            message: 'Simulation Mode active — MockRouterProvider responded normally. No physical MikroTik hardware is connected.',
+            latencyMs: 1.4,
+            identity: $router->identity ?: 'HOME-CORE-HEX-E50UG [SIMULATED]',
+            rosVersion: '7.16.2 (stable) [MOCK]',
+            checks: [
+                'wireguard_vpn' => ['status' => 'simulated', 'detail' => "Simulated tunnel {$router->vpn_ip} (VPS 10.70.0.1)"],
+                'rest_api_ro' => ['status' => 'simulated', 'detail' => 'Mock read-only monitoring endpoint active'],
+                'rest_api_ctrl' => ['status' => 'simulated', 'detail' => 'Real hardware remote actions disabled — simulation dry-run only'],
+                'hardware_present' => ['status' => 'not_connected', 'detail' => 'Physical MikroTik hEX Refresh E50UG not yet connected'],
+            ]
+        );
+    }
+
+    public function getStatus(Router $router): RouterStatusDTO
+    {
+        $uptime = max(3600, (int) $router->uptime_seconds + 15);
+
+        return new RouterStatusDTO(
+            status: 'simulated',
+            reachable: true,
+            isSimulated: true,
+            hardwareConnected: false,
+            remoteActionsEnabled: false, // Real hardware actions disabled; dry-run simulation allowed
+            identity: $router->identity ?: 'HOME-CORE-HEX-E50UG [SIMULATED]',
+            rosVersion: '7.16.2 (stable) [MOCK]',
+            boardName: 'E50UG (hEX refresh)',
+            architecture: 'arm',
+            uptimeSeconds: $uptime,
+            error: null,
+            failureLayer: 'none',
+        );
+    }
+
+    public function getSystemMetrics(Router $router): RouterMetricsDTO
+    {
+        $seed = (int) floor(time() / 10);
+        $wave = sin($seed * 0.35);
+
+        $cpu = round(max(6.0, min(72.0, 22.0 + ($wave * 11.5) + (($seed * 7) % 8))), 1);
+        $memTotal = 536_870_912; // 512 MiB
+        $memUsed = (int) (196_000_000 + (($seed * 1_117_000) % 24_000_000));
+        $memPct = round(($memUsed / $memTotal) * 100, 1);
+        $temp = round(41.0 + abs($wave) * 3.8, 1);
+        $activeConns = 410 + (int) (abs($wave) * 195);
+        $uptime = max(3600, (int) $router->uptime_seconds + 30);
+
+        return new RouterMetricsDTO(
+            cpuLoadPercent: $cpu,
+            memoryUsedBytes: $memUsed,
+            memoryTotalBytes: $memTotal,
+            memoryUsedPercent: $memPct,
+            uptimeSeconds: $uptime,
+            temperatureC: $temp,
+            activeConnections: $activeConns,
+            isSimulated: true,
+        );
+    }
+
+    public function getInterfaces(Router $router): array
+    {
+        $seed = (int) floor(time() / 5);
+        $wave = sin($seed * 0.4);
+
+        $wanRx = (int) max(12_000_000, min(265_000_000, 112_000_000 + ($wave * 52_000_000) + (($seed * 9_127) % 15_000_000)));
+        $wanTx = (int) max(3_000_000, min(48_000_000, 22_000_000 + ($wave * 9_000_000) + (($seed * 4_311) % 5_000_000)));
+
+        $existingWan = $router->interfaces()->where('name', 'ether1')->first();
+        $rxTotal = ($existingWan?->rx_bytes_total ?? 428_910_220_000) + (int) (($wanRx / 8) * 10);
+        $txTotal = ($existingWan?->tx_bytes_total ?? 64_120_880_000) + (int) (($wanTx / 8) * 10);
+
+        return [
+            [
+                'name' => 'ether1', 'type' => 'ether', 'role' => 'wan',
+                'mac_address' => 'D4:01:C3:88:10:01', 'ip_address' => '192.168.100.2/24',
+                'status' => 'up', 'running' => true, 'link_speed' => '1Gbps',
+                'rx_bps' => $wanRx, 'tx_bps' => $wanTx,
+                'rx_bytes_total' => $rxTotal, 'tx_bytes_total' => $txTotal,
+                'rx_packets' => ($existingWan?->rx_packets ?? 310_220_410) + 12_400,
+                'tx_packets' => ($existingWan?->tx_packets ?? 98_441_200) + 4_120,
+                'rx_errors' => 0, 'tx_errors' => 0, 'is_simulated' => true,
+            ],
+            [
+                'name' => 'bridge', 'type' => 'bridge', 'role' => 'lan',
+                'mac_address' => 'D4:01:C3:88:10:02', 'ip_address' => $router->lan_ip.'/24',
+                'status' => 'up', 'running' => true, 'link_speed' => '1Gbps',
+                'rx_bps' => $wanTx + 450_000, 'tx_bps' => max(1_000_000, $wanRx - 320_000),
+                'rx_bytes_total' => $txTotal + 1_200_000_000, 'tx_bytes_total' => $rxTotal,
+                'rx_packets' => 99_200_000 + ($seed % 50_000), 'tx_packets' => 309_100_000 + ($seed % 90_000),
+                'rx_errors' => 0, 'tx_errors' => 0, 'is_simulated' => true,
+            ],
+            [
+                'name' => 'wg-noc', 'type' => 'wg', 'role' => 'vpn',
+                'mac_address' => null, 'ip_address' => $router->vpn_ip.'/24',
+                'status' => 'up', 'running' => true, 'link_speed' => 'VPN Tunnel',
+                'rx_bps' => 280_000 + (($seed * 173) % 140_000),
+                'tx_bps' => 420_000 + (($seed * 211) % 180_000),
+                'rx_bytes_total' => 1_840_220_000 + ($seed % 10_000_000),
+                'tx_bytes_total' => 2_190_540_000 + ($seed % 12_000_000),
+                'rx_packets' => 2_410_000, 'tx_packets' => 2_690_000,
+                'rx_errors' => 0, 'tx_errors' => 0, 'is_simulated' => true,
+            ],
+        ];
+    }
+
+    public function getDhcpLeases(Router $router): array
+    {
+        return ClientDevice::query()
+            ->where('router_id', $router->id)
+            ->whereNotNull('ip_address')
+            ->get()
+            ->map(fn (ClientDevice $d) => [
+                'mac_address' => $d->mac_address,
+                'ip_address' => $d->ip_address,
+                'hostname' => $d->hostname ?: $d->name,
+                'server_name' => 'dhcp-lan',
+                'status' => 'bound',
+                'is_dynamic' => ! $d->is_known,
+                'expires_after' => '23h15m',
+                'is_simulated' => true,
+            ])
+            ->all();
+    }
+
+    public function getArpTable(Router $router): array
+    {
+        $seed = (int) floor(time() / 30);
+
+        return ClientDevice::query()
+            ->where('router_id', $router->id)
+            ->whereNotNull('ip_address')
+            ->get()
+            ->map(function (ClientDevice $d) use ($seed) {
+                $activeTraffic = $d->is_online;
+                $dlBps = $activeTraffic
+                    ? max(120_000, (int) (($d->download_bps ?: 3_000_000) * (0.8 + (($seed + $d->id) % 5) * 0.1)))
+                    : 0;
+                $ulBps = $activeTraffic
+                    ? max(40_000, (int) (($d->upload_bps ?: 600_000) * (0.8 + (($seed + $d->id) % 5) * 0.1)))
+                    : 0;
+
+                return [
+                    'mac_address' => $d->mac_address,
+                    'ip_address' => $d->ip_address,
+                    'interface' => 'bridge',
+                    'complete' => $d->is_online,
+                    'has_recent_traffic' => $activeTraffic,
+                    'download_bps' => $dlBps,
+                    'upload_bps' => $ulBps,
+                    'is_simulated' => true,
+                ];
+            })
+            ->all();
+    }
+
+    public function getActiveConnections(Router $router): array
+    {
+        return [
+            ['protocol' => 'tcp', 'src' => '192.168.88.11:51422', 'dst' => '142.250.199.14:443', 'state' => 'established', 'timeout' => '23h59m', 'is_simulated' => true],
+            ['protocol' => 'udp', 'src' => '192.168.88.41:61204', 'dst' => '104.18.32.47:443', 'state' => 'assured', 'timeout' => '2m58s', 'is_simulated' => true],
+            ['protocol' => 'tcp', 'src' => '192.168.88.81:44918', 'dst' => '52.221.14.90:443', 'state' => 'established', 'timeout' => '23h55m', 'is_simulated' => true],
+            ['protocol' => 'udp', 'src' => '192.168.100.2:51820', 'dst' => '10.70.0.1:51820', 'state' => 'assured', 'timeout' => '2m59s', 'is_simulated' => true],
+            ['protocol' => 'tcp', 'src' => '192.168.88.21:58312', 'dst' => '140.82.112.4:443', 'state' => 'established', 'timeout' => '23h58m', 'is_simulated' => true],
+        ];
+    }
+
+    public function getQueues(Router $router): array
+    {
+        return $router->interfaces()->exists()
+            ? \App\Models\BandwidthAssignment::query()
+                ->with(['policy', 'client', 'device'])
+                ->where('router_id', $router->id)
+                ->where('is_active', true)
+                ->get()
+                ->map(fn ($a) => [
+                    'id' => $a->router_queue_id ?: ('*SIM'.$a->id),
+                    'name' => $a->router_queue_name,
+                    'target' => implode(',', $a->target_addresses ?? []),
+                    'max_limit' => ($a->policy?->uploadLimitMbps() ?? 5).'M/'.($a->policy?->downloadLimitMbps() ?? 30).'M',
+                    'priority' => ($a->policy?->priority ?? 5).'/'.($a->policy?->priority ?? 5),
+                    'disabled' => ! $a->is_active,
+                    'is_simulated' => true,
+                ])->all()
+            : [];
+    }
+
+    public function getWireGuardPeers(Router $router): array
+    {
+        return [
+            [
+                'name' => 'VPS Network Controller',
+                'vpn_ip' => '10.70.0.1',
+                'endpoint' => 'vps.netcontrol.example:51820',
+                'status' => 'simulated',
+                'last_handshake_seconds_ago' => 14,
+                'rx_bytes' => 2_190_540_000,
+                'tx_bytes' => 1_840_220_000,
+                'is_simulated' => true,
+            ],
+            [
+                'name' => 'MikroTik Home Gateway',
+                'vpn_ip' => $router->vpn_ip,
+                'endpoint' => 'Outbound via ISP NAT',
+                'status' => 'simulated',
+                'last_handshake_seconds_ago' => 14,
+                'rx_bytes' => 1_840_220_000,
+                'tx_bytes' => 2_190_540_000,
+                'is_simulated' => true,
+            ],
+        ];
+    }
+
+    public function probeInternet(Router $router, string $target = '1.1.1.1'): array
+    {
+        $seed = (int) floor(time() / 15);
+        $latency = round(9.8 + abs(sin($seed * 0.5)) * 4.5, 2);
+
+        return [
+            'reachable' => true,
+            'latency_ms' => $latency,
+            'packet_loss_percent' => 0.0,
+            'target' => $target,
+            'is_simulated' => true,
+        ];
+    }
+
+    public function applyQueue(Router $router, array $queueSpec): RemoteActionResultDTO
+    {
+        return new RemoteActionResultDTO(
+            success: true,
+            isSimulated: true,
+            status: 'simulated',
+            message: "Simulated queue apply for [{$queueSpec['name']}]. No physical router modified.",
+            verificationStatus: 'verified',
+            verificationNotes: 'Validated queue schema & non-overlapping targets in Simulation Mode.',
+            payload: $queueSpec,
+        );
+    }
+
+    public function removeQueue(Router $router, string $queueName): RemoteActionResultDTO
+    {
+        return new RemoteActionResultDTO(
+            success: true,
+            isSimulated: true,
+            status: 'simulated',
+            message: "Simulated removal of queue [{$queueName}]. No physical router modified.",
+            verificationStatus: 'verified',
+            verificationNotes: 'Queue removal simulated cleanly.',
+        );
+    }
+
+    public function suspendAddresses(Router $router, string $clientSlug, array $addresses): RemoteActionResultDTO
+    {
+        return new RemoteActionResultDTO(
+            success: true,
+            isSimulated: true,
+            status: 'simulated',
+            message: "Simulated firewall address-list block for client [{$clientSlug}] (".count($addresses).' IP(s)).',
+            verificationStatus: 'verified',
+            verificationNotes: 'Simulated addition to RouterOS address-list=nc-suspended-clients.',
+            payload: ['list' => 'nc-suspended-clients', 'addresses' => $addresses],
+        );
+    }
+
+    public function restoreAddresses(Router $router, string $clientSlug, array $addresses): RemoteActionResultDTO
+    {
+        return new RemoteActionResultDTO(
+            success: true,
+            isSimulated: true,
+            status: 'simulated',
+            message: "Simulated removal from nc-suspended-clients for [{$clientSlug}].",
+            verificationStatus: 'verified',
+            verificationNotes: 'Simulated client access restored.',
+            payload: ['list' => 'nc-suspended-clients', 'addresses' => $addresses],
+        );
+    }
+
+    public function reboot(Router $router): RemoteActionResultDTO
+    {
+        return new RemoteActionResultDTO(
+            success: true,
+            isSimulated: true,
+            status: 'simulated',
+            message: 'Simulated router reboot executed. Hardware is not connected; reboot verification workflow will run in simulation mode.',
+            verificationStatus: 'pending',
+            verificationNotes: 'Queued simulated reconnect check.',
+        );
+    }
+
+    public function createSanitizedBackup(Router $router): array
+    {
+        $timestamp = now()->utc()->toIso8601String();
+        $content = <<<RSC
+# NetControl NOC — Sanitized RouterOS Configuration Export (SIMULATED)
+# Generated: {$timestamp}
+# Router: {$router->name} ({$router->model})
+# Mode: MOCK / SIMULATION — No hardware credentials or secrets included (hide-sensitive)
+#
+/system identity set name="{$router->identity}"
+/interface bridge add name=bridge comment="Home LAN Bridge"
+/interface wireguard add listen-port=51820 name=wg-noc comment="NetControl Private Management VPN"
+/ip address add address=192.168.88.1/24 interface=bridge
+/ip address add address={$router->vpn_ip}/24 interface=wg-noc
+/ip service set www-ssl disabled=no port={$router->rest_port} address=10.70.0.0/24
+/ip service set winbox disabled=no address=10.70.0.0/24,192.168.88.0/24
+/ip service set api disabled=yes
+/ip service set api-ssl disabled=yes
+/ip service set telnet disabled=yes
+/ip service set ftp disabled=yes
+/ip service set www disabled=yes
+/queue simple add name=nc-global-parent target=192.168.88.0/24 max-limit=50M/285M comment="NetControl Global Parent Queue"
+RSC;
+
+        return [
+            'success' => true,
+            'is_simulated' => true,
+            'format' => 'mock_snapshot',
+            'content' => $content,
+            'message' => 'Simulated sanitized RouterOS export created (hide-sensitive).',
+        ];
+    }
+}

@@ -1,0 +1,132 @@
+<?php
+
+return [
+    /*
+    |--------------------------------------------------------------------------
+    | Network Provider Driver
+    |--------------------------------------------------------------------------
+    | Supported: "mock", "mikrotik"
+    | Always defaults to "mock" until physical MikroTik hardware is connected
+    | over WireGuard VPN and validated.
+    */
+    'driver' => env('NETWORK_DRIVER', 'mock'),
+
+    /*
+    |--------------------------------------------------------------------------
+    | Display Timezone
+    |--------------------------------------------------------------------------
+    | Database timestamps are stored in UTC and displayed in Asia/Jakarta.
+    */
+    'display_timezone' => env('DISPLAY_TIMEZONE', 'Asia/Jakarta'),
+
+    /*
+    |--------------------------------------------------------------------------
+    | ISP & Global Bandwidth Capacity Defaults (Mbps)
+    |--------------------------------------------------------------------------
+    | Download is 300 Mbps per ISP plan; upload is null until measured.
+    */
+    'isp' => [
+        'name' => env('ISP_NAME', 'Fiber ISP 300 Mbps'),
+        'download_mbps' => (float) env('ISP_DOWNLOAD_MBPS', 300),
+        'upload_mbps' => env('ISP_UPLOAD_MBPS') !== null ? (float) env('ISP_UPLOAD_MBPS') : null,
+        'bandwidth_threshold_percent' => (int) env('BANDWIDTH_THRESHOLD_PERCENT', 85),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | MikroTik RouterOS REST API Connection
+    |--------------------------------------------------------------------------
+    | Accessed strictly through private WireGuard VPN tunnel.
+    | Separate read-only monitoring account and least-privilege control account.
+    */
+    'mikrotik' => [
+        'host' => env('MIKROTIK_HOST', '10.70.0.2'),
+        'vpn_ip' => env('MIKROTIK_VPN_IP', '10.70.0.2'),
+        'lan_ip' => env('MIKROTIK_LAN_IP', '192.168.88.1'),
+        'port' => (int) env('MIKROTIK_REST_PORT', 443),
+        'use_https' => (bool) env('MIKROTIK_USE_HTTPS', true),
+        'verify_ssl' => (bool) env('MIKROTIK_VERIFY_SSL', false),
+        'timeout' => (int) env('MIKROTIK_TIMEOUT', 10),
+        'retry_times' => (int) env('MIKROTIK_RETRY_TIMES', 2),
+        'monitor_username' => env('MIKROTIK_MONITOR_USERNAME', 'netcontrol-ro'),
+        'monitor_password' => env('MIKROTIK_MONITOR_PASSWORD', ''),
+        'control_username' => env('MIKROTIK_CONTROL_USERNAME', 'netcontrol-ctrl'),
+        'control_password' => env('MIKROTIK_CONTROL_PASSWORD', ''),
+        'wan_interface' => env('MIKROTIK_WAN_INTERFACE', 'ether1'),
+        'lan_interface' => env('MIKROTIK_LAN_INTERFACE', 'bridge'),
+        'wireguard_interface' => env('MIKROTIK_WG_INTERFACE', 'wg-noc'),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | WireGuard Private Management VPN
+    |--------------------------------------------------------------------------
+    */
+    'wireguard' => [
+        'interface' => env('WG_INTERFACE', 'wg0'),
+        'subnet' => env('WG_SUBNET', '10.70.0.0/24'),
+        'vps_ip' => env('WG_VPS_IP', '10.70.0.1'),
+        'mikrotik_ip' => env('WG_MIKROTIK_IP', '10.70.0.2'),
+        'listen_port' => (int) env('WG_LISTEN_PORT', 51820),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Monitoring Polling Intervals (seconds)
+    |--------------------------------------------------------------------------
+    */
+    'intervals' => [
+        'router_heartbeat' => (int) env('MONITOR_INTERVAL_HEARTBEAT', 15),
+        'router_metrics' => (int) env('MONITOR_INTERVAL_METRICS', 30),
+        'interface_traffic' => (int) env('MONITOR_INTERVAL_TRAFFIC', 10),
+        'client_status' => (int) env('MONITOR_INTERVAL_CLIENTS', 30),
+        'bandwidth_accounting' => (int) env('MONITOR_INTERVAL_BANDWIDTH', 30),
+        'device_health' => (int) env('MONITOR_INTERVAL_DEVICES', 60),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Alerting & Deduplication Defaults
+    |--------------------------------------------------------------------------
+    */
+    'alerts' => [
+        'default_cooldown_minutes' => (int) env('ALERT_COOLDOWN_MINUTES', 15),
+        'failure_threshold' => (int) env('ALERT_FAILURE_THRESHOLD', 3),
+        'cpu_warning_percent' => (int) env('ALERT_CPU_WARNING', 80),
+        'ram_warning_percent' => (int) env('ALERT_RAM_WARNING', 85),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Telegram Bot Notification Integration
+    |--------------------------------------------------------------------------
+    */
+    'telegram' => [
+        'enabled' => (bool) env('TELEGRAM_ENABLED', false),
+        'bot_token' => env('TELEGRAM_BOT_TOKEN', ''),
+        'chat_id' => env('TELEGRAM_CHAT_ID', ''),
+        'api_base_url' => env('TELEGRAM_API_BASE_URL', 'https://api.telegram.org'),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Prometheus Metrics Scraping Protection
+    |--------------------------------------------------------------------------
+    */
+    'prometheus' => [
+        'enabled' => (bool) env('PROMETHEUS_ENABLED', true),
+        'bearer_token' => env('PROMETHEUS_BEARER_TOKEN', ''),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Session & Security Policy
+    |--------------------------------------------------------------------------
+    */
+    'security' => [
+        'session_timeout_minutes' => (int) env('SESSION_LIFETIME', 60),
+        'login_rate_limit_per_minute' => (int) env('LOGIN_RATE_LIMIT', 5),
+        'data_retention_days' => (int) env('DATA_RETENTION_DAYS', 90),
+        'backup_retention_count' => (int) env('BACKUP_RETENTION_COUNT', 30),
+    ],
+];

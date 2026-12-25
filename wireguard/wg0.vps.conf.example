@@ -1,0 +1,33 @@
+# ==============================================================================
+# NetControl NOC — VPS WireGuard Host Configuration (/etc/wireguard/wg0.conf)
+# ==============================================================================
+# IMPORTANT: Generate fresh keys on the VPS using:
+#   wg genkey | tee vps_private.key | wg pubkey > vps_public.key
+# Never commit real private keys to version control!
+
+[Interface]
+Address = 10.70.0.1/24
+ListenPort = 51820
+PrivateKey = REPLACE_WITH_VPS_PRIVATE_KEY
+SaveConfig = false
+
+# Enable forwarding + MASQUERADE on wg0 so Docker container traffic (172.x.x.x)
+# arrives at MikroTik with source IP 10.70.0.1 (matching MikroTik allowed-address & REST API ACL)
+PostUp = sysctl -w net.ipv4.ip_forward=1; iptables -A FORWARD -o wg0 -j ACCEPT; iptables -A FORWARD -i wg0 -m state --state RELATED,ESTABLISHED -j ACCEPT; iptables -t nat -A POSTROUTING -o wg0 -j MASQUERADE
+PostDown = iptables -D FORWARD -o wg0 -j ACCEPT || true; iptables -D FORWARD -i wg0 -m state --state RELATED,ESTABLISHED -j ACCEPT || true; iptables -t nat -D POSTROUTING -o wg0 -j MASQUERADE || true
+
+# Peer 1: MikroTik hEX Refresh E50UG (Outbound from behind ISP Double NAT / CGNAT)
+[Peer]
+PublicKey = REPLACE_WITH_MIKROTIK_PUBLIC_KEY
+PresharedKey = REPLACE_WITH_OPTIONAL_PSK
+AllowedIPs = 10.70.0.2/32, 192.168.88.0/24
+
+# Peer 2: Admin Laptop
+[Peer]
+PublicKey = REPLACE_WITH_ADMIN_LAPTOP_PUBLIC_KEY
+AllowedIPs = 10.70.0.3/32
+
+# Peer 3: Admin Smartphone
+[Peer]
+PublicKey = REPLACE_WITH_ADMIN_SMARTPHONE_PUBLIC_KEY
+AllowedIPs = 10.70.0.4/32
