@@ -52,8 +52,8 @@ EXPOSE 9000
 HEALTHCHECK --interval=30s --timeout=5s --retries=3 CMD php-fpm -t || exit 1
 CMD ["php-fpm"]
 
-# Stage 3: Nginx Static + Reverse Proxy Image (includes compiled public/build assets)
+# Stage 3: Nginx Static + Reverse Proxy Image (HTTP-first default, compiled Vite assets included)
 FROM nginx:1.27-alpine AS nginx
 COPY public /var/www/html/public
 COPY --from=assets /app/public/build /var/www/html/public/build
-COPY nginx/default.conf /etc/nginx/conf.d/default.conf
+COPY nginx/default.http.conf /etc/nginx/conf.d/default.conf

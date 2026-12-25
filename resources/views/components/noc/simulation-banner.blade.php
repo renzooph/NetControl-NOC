@@ -1,36 +1,71 @@
 @props(['router' => null])
 @php
     $isMock = $router ? $router->isMockMode() : (config('netcontrol.driver', 'mock') === 'mock');
-    $isOffline = $router && ! $isMock && $router->status !== 'connected';
+    $isConnected = $router && ! $isMock && $router->status === 'connected';
+    $isOffline = $router && ! $isMock && ! $isConnected;
 @endphp
 
-@if ($isMock)
-    <div class="bg-amber-500/10 border-b border-amber-500/25 px-4 lg:px-6 py-2 text-[11px] text-amber-800 dark:text-amber-200 flex flex-wrap items-center justify-between gap-2">
-        <div class="flex flex-wrap items-center gap-x-4 gap-y-1">
-            <span class="font-semibold uppercase tracking-wider flex items-center gap-1.5">
-                <i data-lucide="flask-conical" class="w-3.5 h-3.5"></i>
-                Mock / Simulation Mode
+<div class="relative" x-data="{ open: false }" @click.outside="open = false">
+    @if ($isMock)
+        <button
+            type="button"
+            @click="open = !open"
+            class="inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-[11px] font-semibold bg-amber-500/10 hover:bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/25 transition cursor-pointer"
+        >
+            <span class="relative flex h-2 w-2">
+                <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-400 opacity-75"></span>
+                <span class="relative inline-flex rounded-full h-2 w-2 bg-amber-500"></span>
             </span>
-            <span class="font-mono">Router: <strong>Not Connected (Hardware Pending)</strong></span>
-            <span class="font-mono">Connection: <strong>Simulation / Offline</strong></span>
-            <span class="font-mono">Monitoring: <strong>Simulated Data</strong></span>
-            <span class="font-mono">Hardware Remote Actions: <strong>Disabled (Dry-Run Only)</strong></span>
+            <span>Simulation Mode</span>
+            <span class="hidden sm:inline text-amber-600/70 dark:text-amber-400/70">·</span>
+            <span class="hidden sm:inline font-medium">Configure Router &rarr;</span>
+        </button>
+
+        {{-- Compact Popover with Full Telemetry Honesty Details --}}
+        <div
+            x-show="open"
+            x-transition
+            class="absolute right-0 mt-2 w-80 rounded-2xl bg-white dark:bg-[#111827] border border-slate-200/80 dark:border-white/[0.08] shadow-xl p-4 z-50 space-y-3"
+            style="display: none;"
+        >
+            <div class="flex items-center justify-between">
+                <span class="text-xs font-bold text-amber-700 dark:text-amber-300 flex items-center gap-1.5">
+                    <i data-lucide="flask-conical" class="w-3.5 h-3.5"></i>
+                    Mock / Simulation Mode
+                </span>
+                <span class="text-[10px] font-mono px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-700 dark:text-amber-300">MOCK</span>
+            </div>
+            <div class="space-y-1.5 text-[11px] font-mono text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-[#161F30] rounded-xl p-3 border border-slate-200/60 dark:border-white/[0.05]">
+                <div class="flex justify-between gap-2"><span class="text-slate-400">Router:</span><strong class="text-right">Not Connected (Hardware Pending)</strong></div>
+                <div class="flex justify-between gap-2"><span class="text-slate-400">Connection:</span><strong>Simulation / Offline</strong></div>
+                <div class="flex justify-between gap-2"><span class="text-slate-400">Monitoring:</span><strong>Simulated Data</strong></div>
+                <div class="flex justify-between gap-2"><span class="text-slate-400">Remote Actions:</span><strong>Dry-Run Only</strong></div>
+            </div>
+            <a href="{{ route('router.index') }}" class="noc-btn-primary w-full py-2 text-xs">
+                Configure MikroTik Connection &rarr;
+            </a>
         </div>
-        <a href="{{ route('router.index') }}" class="font-semibold underline hover:no-underline shrink-0">Configure MikroTik Connection &rarr;</a>
-    </div>
-@elseif ($isOffline)
-    <div class="bg-rose-500/10 border-b border-rose-500/30 px-4 lg:px-6 py-2 text-[11px] text-rose-800 dark:text-rose-200 flex flex-wrap items-center justify-between gap-2">
-        <div class="flex flex-wrap items-center gap-x-4 gap-y-1">
-            <span class="font-semibold uppercase tracking-wider flex items-center gap-1.5">
-                <i data-lucide="wifi-off" class="w-3.5 h-3.5"></i>
-                Router Unreachable
+    @elseif ($isOffline)
+        <a
+            href="{{ route('router.index') }}"
+            class="inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-[11px] font-semibold bg-rose-500/10 hover:bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-500/25 transition"
+        >
+            <span class="h-2 w-2 rounded-full bg-rose-500"></span>
+            <span>Router Unreachable</span>
+            <span class="hidden sm:inline text-rose-500/70">·</span>
+            <span class="hidden sm:inline">Inspect &rarr;</span>
+        </a>
+    @else
+        <a
+            href="{{ route('router.index') }}"
+            class="inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-[11px] font-semibold bg-emerald-500/10 hover:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25 transition"
+        >
+            <span class="relative flex h-2 w-2">
+                <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+                <span class="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
             </span>
-            <span class="font-mono">Status: <strong>{{ strtoupper($router->status) }}</strong></span>
-            <span class="font-mono">Remote Actions: <strong>Disabled</strong></span>
-            @if ($router->last_error)
-                <span class="font-mono truncate max-w-md">{{ $router->last_error }}</span>
-            @endif
-        </div>
-        <a href="{{ route('router.index') }}" class="font-semibold underline hover:no-underline shrink-0">Inspect Connection &rarr;</a>
-    </div>
-@endif
+            <span>MikroTik Live</span>
+            <span class="hidden sm:inline font-mono text-[10px] opacity-80">· {{ $router?->vpn_ip }}</span>
+        </a>
+    @endif
+</div>

@@ -1,8 +1,8 @@
-# NetControl NOC — Production VPS Stack (/opt/netcontrol-noc)
-# Security: PostgreSQL, Redis, Prometheus, and Grafana are bound strictly to
-# localhost/internal Docker networks — NEVER exposed directly to the public internet.
-# WireGuard runs on the Ubuntu 22.04 VPS host (wg0: 10.70.0.1/24) with MASQUERADE NAT
-# so containers on noc_internal reach MikroTik (10.70.0.2) as 10.70.0.1.
+# NetControl NOC — Zero-Friction Production VPS Stack
+# HTTP-first by default (works immediately on raw VPS IP without TLS crash-loops).
+# To enable HTTPS with a domain, generate nginx/default.https.conf from
+# nginx/default.https.conf.template and uncomment the HTTPS volume & port 443 below.
+# Security: PostgreSQL, Redis, Prometheus, and Grafana are never exposed publicly.
 
 services:
   app:
@@ -15,15 +15,19 @@ services:
     env_file: .env
     environment:
       APP_ENV: ${APP_ENV:-production}
-      APP_DEBUG: "false"
+      APP_DEBUG: ${APP_DEBUG:-false}
       DB_CONNECTION: pgsql
       DB_HOST: postgres
       DB_PORT: 5432
+      DB_DATABASE: ${DB_DATABASE:-netcontrol}
+      DB_USERNAME: ${DB_USERNAME:-netcontrol}
       REDIS_HOST: redis
+      REDIS_PORT: 6379
       CACHE_STORE: redis
       QUEUE_CONNECTION: redis
       SESSION_DRIVER: redis
-      SESSION_SECURE_COOKIE: "true"
+      SESSION_SECURE_COOKIE: ${SESSION_SECURE_COOKIE:-false}
+      SESSION_DOMAIN: ${SESSION_DOMAIN:-}
     volumes:
       - app_storage:/var/www/html/storage/app
       - app_logs:/var/www/html/storage/logs
@@ -36,9 +40,9 @@ services:
       - noc_internal
     healthcheck:
       test: ["CMD-SHELL", "php artisan --version || exit 1"]
-      interval: 30s
+      interval: 15s
       timeout: 5s
-      retries: 3
+      retries: 5
 
   queue:
     build:
@@ -51,10 +55,14 @@ services:
     env_file: .env
     environment:
       APP_ENV: ${APP_ENV:-production}
-      APP_DEBUG: "false"
+      APP_DEBUG: ${APP_DEBUG:-false}
       DB_CONNECTION: pgsql
       DB_HOST: postgres
+      DB_PORT: 5432
+      DB_DATABASE: ${DB_DATABASE:-netcontrol}
+      DB_USERNAME: ${DB_USERNAME:-netcontrol}
       REDIS_HOST: redis
+      REDIS_PORT: 6379
       QUEUE_CONNECTION: redis
       CACHE_STORE: redis
     volumes:
@@ -84,10 +92,14 @@ services:
     env_file: .env
     environment:
       APP_ENV: ${APP_ENV:-production}
-      APP_DEBUG: "false"
+      APP_DEBUG: ${APP_DEBUG:-false}
       DB_CONNECTION: pgsql
       DB_HOST: postgres
+      DB_PORT: 5432
+      DB_DATABASE: ${DB_DATABASE:-netcontrol}
+      DB_USERNAME: ${DB_USERNAME:-netcontrol}
       REDIS_HOST: redis
+      REDIS_PORT: 6379
       QUEUE_CONNECTION: redis
       CACHE_STORE: redis
     volumes:
@@ -115,11 +127,14 @@ services:
     restart: unless-stopped
     ports:
       - "80:80"
-      - "443:443"
+      # Uncomment for optional HTTPS mode (with nginx/default.https.conf):
+      # - "443:443"
     volumes:
-      - ./nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
-      - /etc/letsencrypt:/etc/letsencrypt:ro
+      - ./nginx/default.http.conf:/etc/nginx/conf.d/default.conf:ro
       - certbot_www:/var/www/certbot:ro
+      # Uncomment for optional HTTPS mode:
+      # - ./nginx/default.https.conf:/etc/nginx/conf.d/default.conf:ro
+      # - /etc/letsencrypt:/etc/letsencrypt:ro
     depends_on:
       app:
         condition: service_healthy
@@ -127,16 +142,16 @@ services:
       - noc_internal
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://127.0.0.1/up || exit 1"]
-      interval: 30s
+      interval: 15s
       timeout: 5s
-      retries: 3
+      retries: 5
 
   postgres:
     image: postgres:16-alpine
     container_name: netcontrol-postgres
     restart: unless-stopped
     environment:
-      POSTGRES_DB: ${DB_DATABASE:-netcontrol_noc}
+      POSTGRES_DB: ${DB_DATABASE:-netcontrol}
       POSTGRES_USER: ${DB_USERNAME:-netcontrol}
       POSTGRES_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
     volumes:
@@ -145,7 +160,7 @@ services:
     networks:
       - noc_internal
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${DB_USERNAME:-netcontrol} -d ${DB_DATABASE:-netcontrol_noc}"]
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USERNAME:-netcontrol} -d ${DB_DATABASE:-netcontrol}"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -193,7 +208,7 @@ services:
     container_name: netcontrol-grafana
     restart: unless-stopped
     ports:
-      - "127.0.0.1:3000:3000" # Bind to localhost/VPN only
+      - "127.0.0.1:3000:3000" # Localhost / VPN access only
     environment:
       GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-nocadmin}
       GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?Set GRAFANA_ADMIN_PASSWORD in .env}

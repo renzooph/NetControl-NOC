@@ -14,7 +14,7 @@ TIMESTAMP="$(date -u +%Y%m%d-%H%M%S)"
 OUT_FILE="${BACKUP_DIR}/netcontrol-pg-${TIMESTAMP}.sql.gz"
 
 docker compose -f "${APP_DIR}/docker-compose.yml" exec -T postgres \
-  pg_dump -U "${DB_USERNAME:-netcontrol}" -d "${DB_DATABASE:-netcontrol_noc}" --clean --if-exists \
+  pg_dump -U "${DB_USERNAME:-netcontrol}" -d "${DB_DATABASE:-netcontrol}" --clean --if-exists \
   | gzip -9 > "$OUT_FILE"
 
 chmod 600 "$OUT_FILE"

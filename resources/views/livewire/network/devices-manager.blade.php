@@ -1,60 +1,70 @@
 @php use App\Support\Formatters; @endphp
-<div class="space-y-5">
-    <div class="flex flex-wrap items-center justify-between gap-3">
+<div class="space-y-6">
+    <div class="flex flex-wrap items-center justify-between gap-4">
         <div>
-            <h2 class="text-base font-bold text-slate-900 dark:text-white">Network Infrastructure & Client Devices</h2>
-            <p class="text-xs text-slate-500 dark:text-slate-400">Honest monitoring capability reporting — devices without SNMP/API are explicitly labeled Limited or Unsupported.</p>
+            <h2 class="text-xl font-extrabold tracking-tight text-slate-900 dark:text-white">Network &amp; Client Devices</h2>
+            <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">Transparent hardware monitoring capabilities — unmanaged devices without SNMP or API are explicitly marked Limited or Unsupported.</p>
         </div>
         @can('monitoring.poll')
             <button wire:click="runHealthCheck" class="noc-btn-primary">
-                <i data-lucide="activity" class="w-3.5 h-3.5"></i> Run Device Health Check
+                <i data-lucide="activity" class="w-3.5 h-3.5"></i>
+                <span>Run Health Check</span>
             </button>
         @endcan
     </div>
 
-    <div class="flex gap-2 border-b border-slate-200 dark:border-slate-800">
-        <button wire:click="$set('tab', 'infrastructure')" class="px-3.5 py-2 text-xs font-semibold border-b-2 transition cursor-pointer {{ $tab === 'infrastructure' ? 'border-sky-500 text-sky-600 dark:text-sky-400' : 'border-transparent text-slate-500' }}">
+    <div class="noc-tabs">
+        <button wire:click="$set('tab', 'infrastructure')" class="noc-tab {{ $tab === 'infrastructure' ? 'noc-tab-active' : 'noc-tab-inactive' }}">
             Infrastructure Hardware ({{ $infraDevices->count() }})
         </button>
-        <button wire:click="$set('tab', 'clients')" class="px-3.5 py-2 text-xs font-semibold border-b-2 transition cursor-pointer {{ $tab === 'clients' ? 'border-sky-500 text-sky-600 dark:text-sky-400' : 'border-transparent text-slate-500' }}">
-            All LAN Client Devices ({{ $clientDevices->count() }})
+        <button wire:click="$set('tab', 'clients')" class="noc-tab {{ $tab === 'clients' ? 'noc-tab-active' : 'noc-tab-inactive' }}">
+            All LAN Devices ({{ $clientDevices->count() }})
         </button>
     </div>
 
     @if ($tab === 'infrastructure')
         <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
             @foreach ($infraDevices as $dev)
-                <div class="noc-card p-4 space-y-3">
-                    <div class="flex items-start justify-between gap-2">
-                        <div>
-                            <div class="flex items-center gap-2">
-                                <h3 class="text-sm font-bold text-slate-900 dark:text-white">{{ $dev->name }}</h3>
-                                <x-noc.status-badge :status="$dev->status" />
+                @php
+                    $iconMap = ['ont' => 'globe', 'router' => 'router', 'ap' => 'wifi', 'switch' => 'server'];
+                    $tintMap = ['ont' => 'bg-sky-500/12 text-sky-600 dark:text-sky-400', 'router' => 'bg-indigo-500/12 text-indigo-600 dark:text-indigo-400', 'ap' => 'bg-amber-500/12 text-amber-600 dark:text-amber-400', 'switch' => 'bg-slate-500/12 text-slate-500'];
+                @endphp
+                <div class="noc-card p-5 space-y-4">
+                    <div class="flex items-start justify-between gap-3">
+                        <div class="flex items-start gap-3.5 min-w-0">
+                            <div class="h-11 w-11 rounded-2xl flex items-center justify-center shrink-0 {{ $tintMap[$dev->device_type] ?? 'bg-indigo-500/10 text-indigo-500' }}">
+                                <i data-lucide="{{ $iconMap[$dev->device_type] ?? 'hard-drive' }}" class="w-5 h-5"></i>
                             </div>
-                            <div class="text-[11px] font-mono text-slate-500 mt-0.5">
-                                {{ $dev->vendor }} {{ $dev->model }} · IP: {{ $dev->ip_address ?? 'N/A (Unmanaged L2)' }}
+                            <div class="min-w-0">
+                                <div class="flex flex-wrap items-center gap-2">
+                                    <h3 class="text-sm font-bold text-slate-900 dark:text-white">{{ $dev->name }}</h3>
+                                    <x-noc.status-badge :status="$dev->status" :pulse="true" />
+                                </div>
+                                <div class="text-[11px] num-mono text-slate-500 mt-1">
+                                    {{ $dev->vendor }} {{ $dev->model }} · {{ $dev->ip_address ?? 'Unmanaged L2 (No IP)' }}
+                                </div>
                             </div>
                         </div>
-                        <x-noc.status-badge :status="$dev->monitoring_capability === 'full' ? 'connected' : ($dev->monitoring_capability === 'limited' ? 'limited' : 'unknown')" :label="strtoupper($dev->monitoring_capability).' MONITORING'" />
+                        <x-noc.status-badge :status="$dev->monitoring_capability === 'full' ? 'connected' : ($dev->monitoring_capability === 'limited' ? 'limited' : 'unknown')" :label="strtoupper($dev->monitoring_capability)" />
                     </div>
 
-                    <div class="grid grid-cols-3 gap-2 pt-2 border-t border-slate-100 dark:border-slate-800 text-xs font-mono">
-                        <div>
+                    <div class="grid grid-cols-3 gap-3 num-mono">
+                        <div class="noc-card-subtle px-3 py-2.5">
                             <div class="text-[10px] text-slate-400">METHOD</div>
-                            <div>{{ strtoupper($dev->monitoring_method) }}</div>
+                            <div class="text-xs font-bold text-slate-800 dark:text-slate-100 mt-0.5">{{ strtoupper($dev->monitoring_method) }}</div>
                         </div>
-                        <div>
+                        <div class="noc-card-subtle px-3 py-2.5">
                             <div class="text-[10px] text-slate-400">LATENCY</div>
-                            <div>{{ $dev->latency_ms !== null ? number_format($dev->latency_ms, 2).' ms' : 'Unsupported' }}</div>
+                            <div class="text-xs font-bold text-slate-800 dark:text-slate-100 mt-0.5">{{ $dev->latency_ms !== null ? number_format($dev->latency_ms, 2).' ms' : 'Unsupported' }}</div>
                         </div>
-                        <div>
+                        <div class="noc-card-subtle px-3 py-2.5">
                             <div class="text-[10px] text-slate-400">PACKET LOSS</div>
-                            <div>{{ $dev->packet_loss_percent !== null ? number_format($dev->packet_loss_percent, 1).'%' : 'Unsupported' }}</div>
+                            <div class="text-xs font-bold text-slate-800 dark:text-slate-100 mt-0.5">{{ $dev->packet_loss_percent !== null ? number_format($dev->packet_loss_percent, 1).'%' : 'Unsupported' }}</div>
                         </div>
                     </div>
 
                     @if (! empty($dev->metadata['limitations']))
-                        <div class="rounded bg-slate-50 dark:bg-slate-800/70 px-3 py-2 text-[11px] text-slate-600 dark:text-slate-400">
+                        <div class="rounded-xl bg-slate-50 dark:bg-white/[0.03] border border-slate-200/60 dark:border-white/[0.05] px-3.5 py-2.5 text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
                             {{ $dev->metadata['limitations'] }}
                         </div>
                     @endif
@@ -62,9 +72,12 @@
             @endforeach
         </div>
     @else
-        <div class="noc-card p-3 flex flex-wrap items-center gap-3">
-            <input type="text" wire:model.live.debounce.250ms="search" placeholder="Filter by name, IP, MAC, or hostname..." class="noc-input flex-1 min-w-[200px]">
-            <select wire:model.live="filterPresence" class="noc-input w-40">
+        <div class="noc-card p-3 flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+            <div class="relative flex-1">
+                <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+                <input type="text" wire:model.live.debounce.250ms="search" placeholder="Filter by device name, IP, MAC, or hostname..." class="noc-input pl-10">
+            </div>
+            <select wire:model.live="filterPresence" class="noc-input sm:w-44">
                 <option value="all">All Devices</option>
                 <option value="online">Online Only</option>
                 <option value="offline">Offline Only</option>
@@ -72,75 +85,80 @@
             </select>
         </div>
 
-        <div class="noc-card overflow-x-auto">
-            <table class="w-full text-left border-collapse">
-                <thead>
-                    <tr>
-                        <th class="noc-table-th">Device / Owner</th>
-                        <th class="noc-table-th">IP & MAC</th>
-                        <th class="noc-table-th">Status</th>
-                        <th class="noc-table-th">Live Rate</th>
-                        <th class="noc-table-th">Volume</th>
-                        <th class="noc-table-th text-right">Action</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @forelse ($clientDevices as $d)
-                        <tr class="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
-                            <td class="noc-table-td">
-                                <div class="font-semibold text-slate-900 dark:text-white flex items-center gap-1.5">
-                                    {{ $d->name }}
-                                    @if (! $d->is_known)
-                                        <x-noc.status-badge status="warning" label="UNKNOWN" />
-                                    @endif
-                                </div>
-                                <div class="text-[11px] text-slate-500">{{ $d->client?->name ?? 'Unassigned' }} · {{ ucfirst($d->device_type) }} ({{ strtoupper($d->connection_type) }})</div>
-                            </td>
-                            <td class="noc-table-td font-mono">
-                                <div>{{ $d->ip_address ?? '—' }}</div>
-                                <div class="text-[10px] text-slate-400">{{ $d->mac_address }}</div>
-                            </td>
-                            <td class="noc-table-td">
-                                <x-noc.status-badge :status="$d->is_online ? 'online' : 'offline'" />
-                                <div class="text-[10px] font-mono text-slate-400 mt-0.5">{{ $d->online_source }}</div>
-                            </td>
-                            <td class="noc-table-td font-mono">
-                                <div class="text-sky-600 dark:text-sky-400">&darr; {{ Formatters::rate($d->download_bps) }}</div>
-                                <div class="text-emerald-600 dark:text-emerald-400">&uarr; {{ Formatters::rate($d->upload_bps) }}</div>
-                            </td>
-                            <td class="noc-table-td font-mono">
-                                <div>{{ Formatters::bytes($d->total_download_bytes) }}</div>
-                                <div class="text-slate-400">{{ Formatters::bytes($d->total_upload_bytes) }}</div>
-                            </td>
-                            <td class="noc-table-td text-right">
-                                @if (! $d->is_known || ! $d->client_id)
-                                    @can('clients.manage')
-                                        <button wire:click="openQuickAssign({{ $d->id }})" class="noc-btn-secondary py-1 px-2 text-[11px]">Identify</button>
-                                    @endcan
-                                @else
-                                    <span class="text-[11px] text-slate-400">Known</span>
-                                @endif
-                            </td>
+        <div class="noc-card overflow-hidden">
+            <div class="overflow-x-auto">
+                <table class="w-full text-left border-collapse">
+                    <thead>
+                        <tr>
+                            <th class="noc-table-th">Device / Owner</th>
+                            <th class="noc-table-th">IP &amp; MAC</th>
+                            <th class="noc-table-th">Status</th>
+                            <th class="noc-table-th">Live Rate</th>
+                            <th class="noc-table-th">Volume</th>
+                            <th class="noc-table-th text-right">Action</th>
                         </tr>
-                    @empty
-                        <tr><td colspan="6"><x-noc.empty-state title="No devices match" message="Try adjusting your search or filter criteria." /></td></tr>
-                    @endforelse
-                </tbody>
-            </table>
+                    </thead>
+                    <tbody>
+                        @forelse ($clientDevices as $d)
+                            <tr class="hover:bg-slate-50/80 dark:hover:bg-white/[0.025] transition-colors">
+                                <td class="noc-table-td">
+                                    <div class="font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                                        <span>{{ $d->name }}</span>
+                                        @if (! $d->is_known)
+                                            <x-noc.status-badge status="warning" label="UNKNOWN" />
+                                        @endif
+                                    </div>
+                                    <div class="text-[11px] text-slate-500 mt-0.5">{{ $d->client?->name ?? 'Unassigned' }} · {{ ucfirst($d->device_type) }} ({{ strtoupper($d->connection_type) }})</div>
+                                </td>
+                                <td class="noc-table-td num-mono">
+                                    <div class="font-semibold text-slate-800 dark:text-slate-200">{{ $d->ip_address ?? '—' }}</div>
+                                    <div class="text-[10px] text-slate-400">{{ $d->mac_address }}</div>
+                                </td>
+                                <td class="noc-table-td">
+                                    <x-noc.status-badge :status="$d->is_online ? 'online' : 'offline'" :pulse="$d->is_online" />
+                                    <div class="text-[10px] font-mono text-slate-400 mt-1">{{ $d->online_source }}</div>
+                                </td>
+                                <td class="noc-table-td num-mono">
+                                    <div class="text-sky-600 dark:text-sky-400 font-semibold">&darr; {{ Formatters::rate($d->download_bps) }}</div>
+                                    <div class="text-emerald-600 dark:text-emerald-400">&uarr; {{ Formatters::rate($d->upload_bps) }}</div>
+                                </td>
+                                <td class="noc-table-td num-mono">
+                                    <div>{{ Formatters::bytes($d->total_download_bytes) }}</div>
+                                    <div class="text-slate-400">{{ Formatters::bytes($d->total_upload_bytes) }}</div>
+                                </td>
+                                <td class="noc-table-td text-right">
+                                    @if (! $d->is_known || ! $d->client_id)
+                                        @can('clients.manage')
+                                            <button wire:click="openQuickAssign({{ $d->id }})" class="noc-btn-secondary py-1.5 px-3 text-[11px]">Identify</button>
+                                        @endcan
+                                    @else
+                                        <span class="text-[11px] font-medium text-emerald-600 dark:text-emerald-400">Known</span>
+                                    @endif
+                                </td>
+                            </tr>
+                        @empty
+                            <tr><td colspan="6"><x-noc.empty-state title="No devices match" message="Try adjusting your search or filter criteria." /></td></tr>
+                        @endforelse
+                    </tbody>
+                </table>
+            </div>
         </div>
     @endif
 
     @if ($assigningDeviceId)
-        <div class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 p-4">
-            <div class="noc-card w-full max-w-md p-5 space-y-4">
-                <h3 class="text-sm font-bold text-slate-900 dark:text-white">Identify & Assign Unknown Device</h3>
-                <form wire:submit="saveQuickAssign" class="space-y-3">
+        <div class="noc-modal-backdrop">
+            <div class="noc-card w-full max-w-md p-6 space-y-4">
+                <div class="flex items-center justify-between">
+                    <h3 class="text-sm font-bold text-slate-900 dark:text-white">Identify &amp; Assign Device</h3>
+                    <button wire:click="$set('assigningDeviceId', null)" class="noc-icon-btn"><i data-lucide="x" class="w-4 h-4"></i></button>
+                </div>
+                <form wire:submit="saveQuickAssign" class="space-y-4">
                     <div>
-                        <label class="block text-xs font-medium mb-1">Device Friendly Name</label>
+                        <label class="block text-xs font-semibold mb-1.5">Device Friendly Name</label>
                         <input type="text" wire:model="assignDeviceName" class="noc-input" required>
                     </div>
                     <div>
-                        <label class="block text-xs font-medium mb-1">Assign to Client</label>
+                        <label class="block text-xs font-semibold mb-1.5">Assign to Client</label>
                         <select wire:model="assignClientId" class="noc-input" required>
                             <option value="">Select client...</option>
                             @foreach ($clients as $c)

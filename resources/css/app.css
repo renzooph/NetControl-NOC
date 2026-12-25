@@ -8,7 +8,7 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
-    --font-sans: 'Inter', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    --font-sans: 'Plus Jakarta Sans', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
     --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 }
 
@@ -17,34 +17,82 @@
         font-feature-settings: "cv02", "cv03", "cv04", "cv11";
     }
     body {
-        @apply bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 antialiased selection:bg-sky-500/20 selection:text-sky-600 dark:selection:text-sky-300;
+        background-color: #F6F8FC;
+        @apply text-slate-900 antialiased selection:bg-indigo-500/20 selection:text-indigo-700;
+    }
+    .dark body {
+        background-color: #0B101B;
+        @apply text-slate-100 selection:bg-indigo-500/30 selection:text-indigo-200;
     }
 }
 
+/* Elevated Modern Cards */
 .noc-card {
-    @apply bg-white dark:bg-slate-900/90 border border-slate-200/90 dark:border-slate-800 rounded-lg shadow-xs;
+    @apply bg-white dark:bg-[#111827] border border-slate-200/70 dark:border-white/[0.07] rounded-2xl shadow-[0_1px_3px_rgba(15,23,42,0.04),0_8px_24px_rgba(15,23,42,0.03)] dark:shadow-[0_1px_2px_rgba(0,0,0,0.35),0_12px_32px_rgba(0,0,0,0.22)] transition-colors duration-200;
 }
 
+.noc-card-subtle {
+    @apply bg-slate-50/80 dark:bg-[#161F30]/80 border border-slate-200/60 dark:border-white/[0.06] rounded-xl;
+}
+
+/* Form Controls */
 .noc-input {
-    @apply w-full rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-slate-100 placeholder-slate-400 focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-500/20 transition;
+    @apply w-full rounded-xl border border-slate-200/90 dark:border-white/[0.09] bg-white dark:bg-[#0B101B]/80 px-3.5 py-2.5 text-xs sm:text-[13px] text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 focus:border-indigo-500 dark:focus:border-indigo-400 focus:outline-none focus:ring-4 focus:ring-indigo-500/12 transition;
 }
 
+/* Buttons */
 .noc-btn-primary {
-    @apply inline-flex items-center justify-center gap-1.5 rounded-md bg-sky-600 hover:bg-sky-700 dark:bg-sky-600 dark:hover:bg-sky-500 px-3.5 py-2 text-xs font-semibold text-white shadow-xs transition disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer;
+    @apply inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-blue-600 hover:from-indigo-500 hover:to-blue-500 px-4 py-2.5 text-xs font-semibold text-white shadow-sm shadow-indigo-600/20 hover:shadow-md hover:shadow-indigo-600/25 active:scale-[0.99] transition-all disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer;
 }
 
 .noc-btn-secondary {
-    @apply inline-flex items-center justify-center gap-1.5 rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700/80 px-3.5 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 transition disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer;
+    @apply inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200/90 dark:border-white/[0.09] bg-white dark:bg-[#161F30] hover:bg-slate-50 dark:hover:bg-[#1D283D] px-3.5 py-2.5 text-xs font-semibold text-slate-700 dark:text-slate-200 shadow-2xs transition-all disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer;
 }
 
 .noc-btn-danger {
-    @apply inline-flex items-center justify-center gap-1.5 rounded-md bg-rose-600 hover:bg-rose-700 px-3.5 py-2 text-xs font-semibold text-white shadow-xs transition disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer;
+    @apply inline-flex items-center justify-center gap-2 rounded-xl bg-rose-600 hover:bg-rose-500 px-4 py-2.5 text-xs font-semibold text-white shadow-sm shadow-rose-600/20 transition-all disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer;
 }
 
+.noc-icon-btn {
+    @apply inline-flex items-center justify-center h-8 w-8 rounded-lg border border-transparent text-slate-500 dark:text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-500/10 hover:border-indigo-200/60 dark:hover:border-indigo-500/20 transition cursor-pointer;
+}
+
+.noc-icon-btn-danger {
+    @apply inline-flex items-center justify-center h-8 w-8 rounded-lg border border-transparent text-slate-500 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/10 hover:border-rose-200/60 dark:hover:border-rose-500/20 transition cursor-pointer;
+}
+
+/* Tables */
 .noc-table-th {
-    @apply px-3.5 py-2.5 text-left text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 bg-slate-50/80 dark:bg-slate-900/70 border-b border-slate-200 dark:border-slate-800;
+    @apply px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 bg-slate-50/70 dark:bg-[#161F30]/60 border-b border-slate-200/70 dark:border-white/[0.06] first:pl-5 last:pr-5;
 }
 
 .noc-table-td {
-    @apply px-3.5 py-2.5 text-xs text-slate-700 dark:text-slate-300 border-b border-slate-100 dark:border-slate-800/70 align-middle;
+    @apply px-4 py-3.5 text-xs text-slate-700 dark:text-slate-300 border-b border-slate-100 dark:border-white/[0.04] align-middle first:pl-5 last:pr-5;
+}
+
+/* Segmented Tabs */
+.noc-tabs {
+    @apply inline-flex flex-wrap items-center gap-1 p-1 rounded-xl bg-slate-200/60 dark:bg-[#161F30] border border-slate-200/70 dark:border-white/[0.06];
+}
+
+.noc-tab {
+    @apply px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer;
+}
+
+.noc-tab-active {
+    @apply bg-white dark:bg-[#0B101B] text-indigo-600 dark:text-indigo-400 shadow-xs;
+}
+
+.noc-tab-inactive {
+    @apply text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200;
+}
+
+/* Tabular Numerals for Telemetry */
+.num-mono {
+    @apply font-mono tabular-nums;
+}
+
+/* Modal Backdrop */
+.noc-modal-backdrop {
+    @apply fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 dark:bg-black/75 backdrop-blur-sm p-4 overflow-y-auto;
 }

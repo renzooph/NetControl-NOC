@@ -1,29 +1,37 @@
+# Optional HTTPS template for domain + Let's Encrypt deployments.
+# Replace __DOMAIN__ with your actual FQDN after issuing Certbot certificates,
+# copy to nginx/default.https.conf, and mount it in docker-compose.yml.
+
 limit_req_zone $binary_remote_addr zone=noc_login:10m rate=10r/m;
 
 server {
     listen 80;
-    server_name _;
+    server_name __DOMAIN__;
+
+    resolver 127.0.0.11 valid=30s ipv6=off;
 
     location /.well-known/acme-challenge/ {
         root /var/www/certbot;
     }
 
-    location /up {
+    location = /up {
         access_log off;
         return 200 "ok\n";
     }
 
-    # Internal Prometheus scrape endpoint (Docker internal network & WireGuard only)
+    # Internal Prometheus scrape endpoint over Docker internal network
     location = /metrics {
         allow 127.0.0.1;
         allow 172.16.0.0/12;
         allow 10.70.0.0/24;
         deny all;
+
+        set $upstream app:9000;
         include fastcgi_params;
         fastcgi_param SCRIPT_FILENAME /var/www/html/public/index.php;
         fastcgi_param REQUEST_URI /metrics;
         fastcgi_param HTTP_X_FORWARDED_FOR $remote_addr;
-        fastcgi_pass app:9000;
+        fastcgi_pass $upstream;
     }
 
     location / {
@@ -33,11 +41,12 @@ server {
 
 server {
     listen 443 ssl http2;
-    server_name _;
+    server_name __DOMAIN__;
 
-    # Replace with your domain cert path issued by Certbot / Let's Encrypt
-    ssl_certificate     /etc/letsencrypt/live/noc.example.com/fullchain.pem;
-    ssl_certificate_key /etc/letsencrypt/live/noc.example.com/privkey.pem;
+    resolver 127.0.0.11 valid=30s ipv6=off;
+
+    ssl_certificate     /etc/letsencrypt/live/__DOMAIN__/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/__DOMAIN__/privkey.pem;
     ssl_protocols       TLSv1.2 TLSv1.3;
     ssl_prefer_server_ciphers on;
 
@@ -51,7 +60,6 @@ server {
 
     client_max_body_size 16M;
 
-    # Block direct public access to Prometheus /metrics over HTTPS
     location = /metrics {
         allow 10.70.0.0/24;
         allow 127.0.0.1;
@@ -69,7 +77,8 @@ server {
     }
 
     location ~ \.php$ {
-        fastcgi_pass app:9000;
+        set $upstream app:9000;
+        fastcgi_pass $upstream;
         fastcgi_index index.php;
         include fastcgi_params;
         fastcgi_param SCRIPT_FILENAME $realpath_root$fastcgi_script_name;
