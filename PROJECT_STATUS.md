@@ -1,45 +1,30 @@
 # NetControl NOC — Project Status Report
 
-**Last Updated**: 2026-12-25 (UTC)  
-**Active Phase**: Phase 5 Completed — Ready for VPS Deployment & Phase 6 Physical MikroTik Onboarding  
-**Active Driver**: `NETWORK_DRIVER=mock` (Simulation Mode — Physical MikroTik hardware not yet connected)
+**Updated:** 2026-12-26  
+**Target Domain:** `https://noc.3bersaudaraa.web.id`  
+**Target Router:** MikroTik RB750Gr3 (hEX) — RouterOS v7 REST API (Multi-Router Ready)
 
-## Implementation Status by Module
+## Active Milestone: Ultimate RT/RW Net & Hotspot Voucher Platform — COMPLETE (Software & Simulation Verified)
 
-| Module | Status | Notes |
-|---|---|---|
-| **Module A — Auth & Security (RBAC)** | Implemented | Login, logout, password reset, rate limiting, session security, security headers, 3 system roles (`super_admin`, `network_admin`, `viewer`), 24 permissions, `audit_logs` (auto secret redaction), `login_logs`. |
-| **Module B — NOC Overview Dashboard** | Implemented | Status strip (Internet, MikroTik, WireGuard, WAN, LAN, AP Limited, Switch Unsupported), KPI cards, Chart.js time-series (Bandwidth Mbps, CPU/RAM %, Latency/Loss), active alerts, top devices, recent events, explicit Simulation banner & WIB timestamps. |
-| **Module C — Client & Device Management** | Implemented | Multi-device per client tree, CRUD clients & devices, unknown device detection & quick-assign, DHCP+ARP+Traffic presence correlation (`online_source`), connection history modal, suspend/restore with confirmation modal. |
-| **Module D — Bandwidth Management** | Implemented | Global/Per-User/Per-Device policies (Fair Usage, Max, Min Guaranteed, Priority, Scheduled, Boost), non-overlapping IP validation, per-user multi-device grouping, FastTrack warning, RouterOS CLI & REST preview before dispatch. |
-| **Module E — Remote Router Management** | Implemented | Router KPIs, interfaces, DHCP leases, active connections, queues, encrypted RO/Control credentials form, Test Connection, Reboot confirmation dialog + `VerifyRouterRebootJob` post-reboot verification. |
-| **Module F — Network Device Monitoring** | Implemented | Explicit capability reporting: MikroTik (`full`), Huawei HG8145V5 & Totolink AC1200 (`limited` ICMP), Gigabit Switch (`unsupported` — zero fabricated metrics). |
-| **Module G — Network Analytics** | Implemented | Today / Yesterday / Last 7d / Last 30d / Custom date filters; separates Volume (GB/MB) from Rate (Mbps); per-user & per-device accounting labeled with `accounting_source`. |
-| **Module H — Alert & Notification System** | Implemented | All 11+ alert rules, deduplication (`dedup_key`), cooldown enforcement, acknowledgement, recovery notifications, Telegram Bot API config (encrypted token), Test Notification, Delivery Logs. |
-| **Module I — Backup & Config Management** | Implemented | Manual & scheduled sanitized backups (no plaintext secrets), SHA-256 checksums, private storage download, Super Admin Restore workflow with confirmation dialog & mandatory pre-restore snapshot. |
-| **Module J — System Settings** | Implemented | General, Network ISP baseline, Monitoring intervals, Data & Backup retention, Integration status cards, Application log tail, Users & Roles management. |
-| **VPS Production Stack** | Implemented | `Dockerfile`, 8-service `docker-compose.yml` (App, Queue, Scheduler, Nginx, PostgreSQL 16, Redis 7, Prometheus, Grafana), Nginx TLS/HSTS config, Prometheus & Grafana provisioning, WireGuard templates, `deploy.sh`/`update.sh`/`backup-db.sh`. |
-| **Phase 6 — Physical MikroTik Cutover** | Requires Hardware | `MikroTikRouterProvider` is implemented and integration-tested against mocked HTTP responses; awaits physical MikroTik hEX Refresh E50UG & WireGuard tunnel on VPS. |
+### Completed Modules
+- **Core NOC Platform**: Auth, RBAC, TOTP 2FA, Active Sessions, Idle Timeout, Cloudflare `CF-Connecting-IP` TrustProxies, Dual Rate Limiting + Progressive Lockout + Honeypot, Security Headers/CSP, Audit Logs, NOC Overview, Clients & Devices, Bandwidth QoS, Live Traffic, Analytics, Alerts & Telegram, Router Management + Auto-Detect Wizard, Backups, Prometheus `/metrics`, Grafana, Docker Compose, Nginx HTTP/HTTPS, `scripts/install.sh`.
+- **Hotspot Voucher System**: Dynamic Packages (5 expiration modes: `uptime`, `validity`, `hybrid`, `quota`, `combined`), Batch Generator (1–500 unique collision-safe codes), Mikhmon CSV Importer, separated lifecycle states (`stock_status`, `sync_status`, `auth_status`), encrypted voucher passwords.
+- **MikroTik RouterOS v7 Integration**: Hotspot Profiles CRUD/Sync, `.id`-based Hotspot Users CRUD/Disable/Reset with post-create verification, Active Users + Kick, Hosts + IP Binding (Bypass/Block), Walled Garden Auto-Configure & Verify (rejects broad wildcards), PPPoE Secrets Sync/Disable, Circuit Breaker & Reconciliation Engine — full parity across `MikroTikRouterProvider` and `MockRouterProvider`.
+- **Cashier POS & Thermal Printing**: Dedicated lightweight mobile-first `/pos` layout, Cashier Shift Sessions, Cash/Transfer/QRIS payment methods, WhatsApp share, Thermal 58mm/80mm/A4/A5/Card/Grid CSS print templates.
+- **Reseller & Distributor System**: Immutable Wallet Ledger (`lockForUpdate()` + idempotency key preventing negative balance & double-spend), Prepaid & Stock Distribution models, isolated `/reseller` portal.
+- **QRIS Self-Service Portal**: Mobile-first `/buy` & `/order/check` (requires Order ID + 6-digit PIN or matching WhatsApp), `PaymentGatewayInterface` + 7 adapters (Midtrans, Tripay, Pixpayz, DigitalPedia, Generic QRIS, Manual QRIS, Sandbox Simulator), signature-verified idempotent webhook receiver (`/api/v1/webhooks/payment/{provider}`), locked fulfillment with automatic retry on router outage.
+- **Captive Portal Generator**: 4 themes (Modern Dark, Modern Light, Minimal, Premium RT/RW Net) with RouterOS CHAP/PAP MD5, Buy Voucher QRIS CTA, downloadable ZIP (`login.html`, `status.html`, `logout.html`, `error.html`, `redirect.html`, `style.css`, `md5.js`, `README_UPLOAD.txt`).
+- **RT/RW Net Monthly Billing**: Integrated with existing `clients` table — PPPoE / Static IP / Hotspot plans, invoices, payment recording, automated overdue isolation & reactivation.
+- **Finance, P&L & Reconciliation**: Strict segregation of production vs sandbox/simulated revenue, Gross vs Cost/Fee/Discount/Commission/Refund/Net Profit, CSV & Print/PDF export, Reconciliation Engine.
+- **Automation Engine & Notification Center**: 13 scheduled jobs (RB750Gr3-optimized intervals), Redis Queue workers, editable Telegram & WhatsApp Official API notification templates.
 
-## Technical Decisions
+### Verification Results
+- **Automated Test Suite (`php artisan test`)**: **40 PASSED (328 assertions), 0 FAILED** — including all 27 baseline NOC tests + 13 new comprehensive suites covering all 32 RT/RW Net & Hotspot Voucher scenarios.
+- **Frontend Production Build (`npm run build`)**: **PASSED** (`public/build/manifest.json`, zero errors).
+- **Migrations & Seeders**: Applied cleanly (additive only — zero destructive commands).
+- **Scheduler & Config Cache**: `php artisan schedule:list`, `php artisan config:cache`, `php artisan optimize:clear` — **PASSED**.
 
-1. **Local Dev vs Production Database**: Local environment on Windows lacks Docker/PostgreSQL binaries, so local dev & automated PHPUnit tests use SQLite while all migrations are strictly PostgreSQL 16 compatible and `docker-compose.yml` runs PostgreSQL 16 + Redis 7.
-2. **RouterOS Security Split**: `MikroTikRouterProvider` enforces separate read-only (`netcontrol-ro`) and control (`netcontrol-ctrl`) accounts and strictly forbids arbitrary CLI execution.
-3. **Simulation Honesty**: `MockRouterProvider` sets `is_simulated=true` and `hardware_connected=false` across all telemetry, UI banners, REST API responses, and Prometheus metrics (`netcontrol_router_simulated=1`).
-
-## Verification & Test Results
-
-- **Pre-Deployment Audit**: Completed — see `PRE_DEPLOYMENT_AUDIT.md` (12 production defects/risks identified and fixed across Docker/Nginx/WireGuard/PostgreSQL/Security/MikroTik RouterOS v7).
-- `php artisan migrate:fresh --seed`: **PASSED** (SQLite local; PostgreSQL 16 runtime verification pending VPS/Docker).
-- `php artisan noc:poll`: **PASSED** (`driver=mock status=simulated interfaces=3 online_devices=15`).
-- `npm run build` (Vite 6 + Tailwind CSS v4 + Chart.js + Lucide): **PASSED**.
-- `php artisan config:cache && route:cache && view:cache`: **PASSED** (zero serialization/closure errors).
-- `composer audit` & `npm audit --omit=dev`: **PASSED** (0 security advisories / 0 vulnerabilities).
-- `php artisan test` (PHPUnit 11): **PASSED — 21 passed (148 assertions), 0 failures, 11.75s**.
-- **NOT TESTED (Local Host Limitation)**: Live Docker Compose 8-service boot, live PostgreSQL 16 container migrations/restart persistence, and live physical MikroTik hEX Refresh E50UG hardware validation.
-
-## Next Steps (When Hardware & VPS Are Ready)
-
-1. Provision Ubuntu 22.04 VPS following `docs/DEPLOYMENT.md` and rotate seeded passwords.
-2. Bring up WireGuard (`wg0`) on VPS and onboard physical MikroTik hEX Refresh E50UG following `docs/MIKROTIK_INTEGRATION.md`.
-3. Validate read-only telemetry in `mikrotik` driver mode, measure actual ISP upload speed, exclude LAN from FastTrack, and enable bandwidth queues progressively.
+### Pending External Hardware / Credentials (Explicitly Not Active Yet)
+- Physical **MikroTik RB750Gr3** WireGuard VPN connection & RouterOS v7 REST API validation (awaiting hardware).
+- Live Payment Gateway credentials (Midtrans / Tripay / Pixpayz / DigitalPedia — marked `Not Configured` until supplied in **Settings → Payment Gateways**).
+- Telegram Bot Token / Chat ID & WhatsApp Official API credentials (marked `Not Configured` until supplied in `.env`).

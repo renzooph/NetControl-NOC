@@ -661,4 +661,335 @@ class MikroTikRouterProvider implements RouterProviderInterface
 
         return $matched ? round($ms, 3) : null;
     }
+
+    // =========================================================================
+    // HOTSPOT PROFILES (/ip/hotspot/user/profile)
+    // =========================================================================
+
+    public function getHotspotProfiles(Router $router): array
+    {
+        return $this->client($router, false)->get('/ip/hotspot/user/profile')->throw()->json() ?? [];
+    }
+
+    public function syncHotspotProfile(Router $router, array $profileSpec): RemoteActionResultDTO
+    {
+        try {
+            $name = (string) ($profileSpec['name'] ?? '');
+            if ($name === '') {
+                return new RemoteActionResultDTO(false, false, 'failed', 'Hotspot profile name is required.', 'failed');
+            }
+
+            $payload = array_filter([
+                'name' => $name,
+                'rate-limit' => $profileSpec['rate-limit'] ?? $profileSpec['rate_limit'] ?? null,
+                'shared-users' => (string) ($profileSpec['shared-users'] ?? $profileSpec['shared_users'] ?? 1),
+                'address-pool' => $profileSpec['address-pool'] ?? $profileSpec['address_pool'] ?? null,
+                'session-timeout' => $profileSpec['session-timeout'] ?? $profileSpec['session_timeout'] ?? null,
+                'keepalive-timeout' => $profileSpec['keepalive-timeout'] ?? $profileSpec['keepalive_timeout'] ?? '2m',
+                'mac-cookie-timeout' => $profileSpec['mac-cookie-timeout'] ?? $profileSpec['mac_cookie_timeout'] ?? null,
+            ], fn ($v) => $v !== null && $v !== '');
+
+            $existing = $this->client($router, false)->get('/ip/hotspot/user/profile', ['name' => $name])->json();
+            if (! empty($existing[0]['.id'])) {
+                $id = (string) $existing[0]['.id'];
+                $resp = $this->client($router, true)->patch('/ip/hotspot/user/profile/'.$id, $payload);
+            } else {
+                $resp = $this->client($router, true)->put('/ip/hotspot/user/profile', $payload);
+            }
+
+            if (! $resp->successful()) {
+                return new RemoteActionResultDTO(false, false, 'failed', 'RouterOS rejected hotspot profile: '.$resp->body(), 'failed');
+            }
+
+            $body = $resp->json() ?? [];
+            $mikrotikId = $body['.id'] ?? ($existing[0]['.id'] ?? null);
+
+            return new RemoteActionResultDTO(
+                success: true,
+                isSimulated: false,
+                status: 'succeeded',
+                message: "Hotspot profile [{$name}] synced to MikroTik.",
+                verificationStatus: 'verified',
+                payload: ['mikrotik_id' => $mikrotikId, 'response' => $body],
+            );
+        } catch (Throwable $e) {
+            return new RemoteActionResultDTO(false, false, 'failed', $e->getMessage(), 'failed');
+        }
+    }
+
+    public function deleteHotspotProfile(Router $router, string $profileIdOrName): RemoteActionResultDTO
+    {
+        try {
+            $id = str_starts_with($profileIdOrName, '*') ? $profileIdOrName : null;
+            if (! $id) {
+                $found = $this->client($router, false)->get('/ip/hotspot/user/profile', ['name' => $profileIdOrName])->json();
+                $id = $found[0]['.id'] ?? null;
+            }
+            if (! $id) {
+                return new RemoteActionResultDTO(true, false, 'succeeded', 'Profile already absent on router.', 'verified');
+            }
+
+            $resp = $this->client($router, true)->delete('/ip/hotspot/user/profile/'.$id);
+
+            return new RemoteActionResultDTO($resp->successful(), false, $resp->successful() ? 'succeeded' : 'failed', $resp->successful() ? 'Hotspot profile deleted.' : $resp->body(), $resp->successful() ? 'verified' : 'failed');
+        } catch (Throwable $e) {
+            return new RemoteActionResultDTO(false, false, 'failed', $e->getMessage(), 'failed');
+        }
+    }
+
+    // =========================================================================
+    // HOTSPOT USERS (/ip/hotspot/user — strictly .id based for edit/delete)
+    // =========================================================================
+
+    public function getHotspotUsers(Router $router): array
+    {
+        return $this->client($router, false)->get('/ip/hotspot/user')->throw()->json() ?? [];
+    }
+
+    public function createHotspotUser(Router $router, array $userSpec): RemoteActionResultDTO
+    {
+        try {
+            $payload = array_filter([
+                'name' => $userSpec['username'] ?? $userSpec['name'] ?? null,
+                'password' => $userSpec['password'] ?? null,
+                'profile' => $userSpec['profile'] ?? 'default',
+                'limit-uptime' => $userSpec['limit-uptime'] ?? $userSpec['limit_uptime'] ?? null,
+                'limit-bytes-total' => isset($userSpec['limit-bytes-total']) ? (string) $userSpec['limit-bytes-total'] : (isset($userSpec['limit_bytes_total']) ? (string) $userSpec['limit_bytes_total'] : null),
+                'mac-address' => $userSpec['mac-address'] ?? $userSpec['mac_address'] ?? null,
+                'comment' => $userSpec['comment'] ?? 'Managed by NetControl NOC',
+                'disabled' => ! empty($userSpec['disabled']) ? 'true' : 'false',
+            ], fn ($v) => $v !== null && $v !== '');
+
+            // Idempotent check if username already exists on router
+            $existing = $this->client($router, false)->get('/ip/hotspot/user', ['name' => $payload['name']])->json();
+            if (! empty($existing[0]['.id'])) {
+                $id = (string) $existing[0]['.id'];
+                $resp = $this->client($router, true)->patch('/ip/hotspot/user/'.$id, $payload);
+                $mikrotikId = $id;
+            } else {
+                $resp = $this->client($router, true)->put('/ip/hotspot/user', $payload);
+                $mikrotikId = $resp->json('.id');
+            }
+
+            if (! $resp->successful()) {
+                return new RemoteActionResultDTO(false, false, 'failed', 'RouterOS rejected hotspot user: '.$resp->body(), 'failed');
+            }
+
+            // Verify created user exists on MikroTik before confirming fulfillment
+            $verify = $this->client($router, false)->get('/ip/hotspot/user', ['name' => $payload['name']])->json();
+            $verifiedId = $verify[0]['.id'] ?? $mikrotikId;
+            if (! $verifiedId) {
+                return new RemoteActionResultDTO(false, false, 'failed', 'User creation could not be verified on MikroTik.', 'failed');
+            }
+
+            return new RemoteActionResultDTO(
+                success: true,
+                isSimulated: false,
+                status: 'succeeded',
+                message: "Hotspot user [{$payload['name']}] created and verified on MikroTik.",
+                verificationStatus: 'verified',
+                payload: ['mikrotik_id' => $verifiedId],
+            );
+        } catch (Throwable $e) {
+            return new RemoteActionResultDTO(false, false, 'failed', $e->getMessage(), 'failed');
+        }
+    }
+
+    public function updateHotspotUser(Router $router, string $mikrotikId, array $userSpec): RemoteActionResultDTO
+    {
+        try {
+            $resp = $this->client($router, true)->patch('/ip/hotspot/user/'.$mikrotikId, $userSpec);
+
+            return new RemoteActionResultDTO($resp->successful(), false, $resp->successful() ? 'succeeded' : 'failed', $resp->successful() ? 'Hotspot user updated.' : $resp->body(), $resp->successful() ? 'verified' : 'failed');
+        } catch (Throwable $e) {
+            return new RemoteActionResultDTO(false, false, 'failed', $e->getMessage(), 'failed');
+        }
+    }
+
+    public function setHotspotUserDisabled(Router $router, string $mikrotikId, bool $disabled): RemoteActionResultDTO
+    {
+        return $this->updateHotspotUser($router, $mikrotikId, ['disabled' => $disabled ? 'true' : 'false']);
+    }
+
+    public function deleteHotspotUser(Router $router, string $mikrotikId): RemoteActionResultDTO
+    {
+        try {
+            $resp = $this->client($router, true)->delete('/ip/hotspot/user/'.$mikrotikId);
+
+            return new RemoteActionResultDTO($resp->successful(), false, $resp->successful() ? 'succeeded' : 'failed', $resp->successful() ? 'Hotspot user deleted.' : $resp->body(), $resp->successful() ? 'verified' : 'failed');
+        } catch (Throwable $e) {
+            return new RemoteActionResultDTO(false, false, 'failed', $e->getMessage(), 'failed');
+        }
+    }
+
+    public function resetHotspotUserCounters(Router $router, string $mikrotikId): RemoteActionResultDTO
+    {
+        try {
+            $resp = $this->client($router, true)->post('/ip/hotspot/user/reset-counters', ['.id' => $mikrotikId]);
+
+            return new RemoteActionResultDTO($resp->successful(), false, $resp->successful() ? 'succeeded' : 'failed', $resp->successful() ? 'Hotspot counters reset.' : $resp->body(), $resp->successful() ? 'verified' : 'failed');
+        } catch (Throwable $e) {
+            return new RemoteActionResultDTO(false, false, 'failed', $e->getMessage(), 'failed');
+        }
+    }
+
+    // =========================================================================
+    // HOTSPOT ACTIVE USERS, HOSTS, IP BINDINGS & WALLED GARDEN
+    // =========================================================================
+
+    public function getHotspotActiveUsers(Router $router): array
+    {
+        $rows = $this->client($router, false)->get('/ip/hotspot/active')->throw()->json() ?? [];
+
+        return array_map(fn (array $row) => [
+            'id' => (string) ($row['.id'] ?? ''),
+            'username' => (string) ($row['user'] ?? ''),
+            'ip_address' => (string) ($row['address'] ?? ''),
+            'mac_address' => strtoupper((string) ($row['mac-address'] ?? '')),
+            'uptime' => (string) ($row['uptime'] ?? '0s'),
+            'uptime_seconds' => $this->parseRouterOsDuration((string) ($row['uptime'] ?? '0s')),
+            'bytes_in' => (int) ($row['bytes-in'] ?? 0),
+            'bytes_out' => (int) ($row['bytes-out'] ?? 0),
+            'server' => (string) ($row['server'] ?? 'hotspot1'),
+            'is_simulated' => false,
+        ], $rows);
+    }
+
+    public function kickHotspotActiveUser(Router $router, string $activeId): RemoteActionResultDTO
+    {
+        try {
+            $resp = $this->client($router, true)->delete('/ip/hotspot/active/'.$activeId);
+
+            return new RemoteActionResultDTO($resp->successful(), false, $resp->successful() ? 'succeeded' : 'failed', $resp->successful() ? 'Active hotspot session disconnected.' : $resp->body(), $resp->successful() ? 'verified' : 'failed');
+        } catch (Throwable $e) {
+            return new RemoteActionResultDTO(false, false, 'failed', $e->getMessage(), 'failed');
+        }
+    }
+
+    public function getHotspotHosts(Router $router): array
+    {
+        return $this->client($router, false)->get('/ip/hotspot/host')->throw()->json() ?? [];
+    }
+
+    public function getHotspotIpBindings(Router $router): array
+    {
+        return $this->client($router, false)->get('/ip/hotspot/ip-binding')->throw()->json() ?? [];
+    }
+
+    public function createHotspotIpBinding(Router $router, string $macAddress, string $type = 'bypassed', ?string $ipAddress = null, ?string $comment = null): RemoteActionResultDTO
+    {
+        try {
+            $payload = array_filter([
+                'mac-address' => strtoupper($macAddress),
+                'address' => $ipAddress,
+                'type' => $type, // bypassed, blocked, regular
+                'comment' => $comment ?? 'Managed by NetControl NOC',
+            ], fn ($v) => $v !== null && $v !== '');
+
+            $resp = $this->client($router, true)->put('/ip/hotspot/ip-binding', $payload);
+
+            return new RemoteActionResultDTO($resp->successful(), false, $resp->successful() ? 'succeeded' : 'failed', $resp->successful() ? "IP Binding ({$type}) created for {$macAddress}." : $resp->body(), $resp->successful() ? 'verified' : 'failed', payload: $resp->json() ?? []);
+        } catch (Throwable $e) {
+            return new RemoteActionResultDTO(false, false, 'failed', $e->getMessage(), 'failed');
+        }
+    }
+
+    public function removeHotspotIpBinding(Router $router, string $bindingId): RemoteActionResultDTO
+    {
+        try {
+            $resp = $this->client($router, true)->delete('/ip/hotspot/ip-binding/'.$bindingId);
+
+            return new RemoteActionResultDTO($resp->successful(), false, $resp->successful() ? 'succeeded' : 'failed', $resp->successful() ? 'IP Binding removed.' : $resp->body(), $resp->successful() ? 'verified' : 'failed');
+        } catch (Throwable $e) {
+            return new RemoteActionResultDTO(false, false, 'failed', $e->getMessage(), 'failed');
+        }
+    }
+
+    public function getWalledGardenEntries(Router $router): array
+    {
+        return $this->client($router, false)->get('/ip/hotspot/walled-garden')->throw()->json() ?? [];
+    }
+
+    public function syncWalledGardenDomain(Router $router, string $domain, string $action = 'allow', ?string $comment = null): RemoteActionResultDTO
+    {
+        try {
+            $existing = $this->client($router, false)->get('/ip/hotspot/walled-garden', ['dst-host' => $domain])->json();
+            $payload = [
+                'dst-host' => $domain,
+                'action' => $action,
+                'comment' => $comment ?? 'NetControl NOC Walled Garden',
+            ];
+
+            if (! empty($existing[0]['.id'])) {
+                $id = (string) $existing[0]['.id'];
+                $resp = $this->client($router, true)->patch('/ip/hotspot/walled-garden/'.$id, $payload);
+                $mikrotikId = $id;
+            } else {
+                $resp = $this->client($router, true)->put('/ip/hotspot/walled-garden', $payload);
+                $mikrotikId = $resp->json('.id');
+            }
+
+            return new RemoteActionResultDTO($resp->successful(), false, $resp->successful() ? 'succeeded' : 'failed', $resp->successful() ? "Walled Garden domain [{$domain}] synced." : $resp->body(), $resp->successful() ? 'verified' : 'failed', payload: ['mikrotik_id' => $mikrotikId]);
+        } catch (Throwable $e) {
+            return new RemoteActionResultDTO(false, false, 'failed', $e->getMessage(), 'failed');
+        }
+    }
+
+    public function removeWalledGardenEntry(Router $router, string $entryId): RemoteActionResultDTO
+    {
+        try {
+            $resp = $this->client($router, true)->delete('/ip/hotspot/walled-garden/'.$entryId);
+
+            return new RemoteActionResultDTO($resp->successful(), false, $resp->successful() ? 'succeeded' : 'failed', $resp->successful() ? 'Walled Garden entry removed.' : $resp->body(), $resp->successful() ? 'verified' : 'failed');
+        } catch (Throwable $e) {
+            return new RemoteActionResultDTO(false, false, 'failed', $e->getMessage(), 'failed');
+        }
+    }
+
+    // =========================================================================
+    // PPPoE SECRETS (/ppp/secret)
+    // =========================================================================
+
+    public function getPppSecrets(Router $router): array
+    {
+        return $this->client($router, false)->get('/ppp/secret')->throw()->json() ?? [];
+    }
+
+    public function syncPppSecret(Router $router, array $secretSpec, ?string $mikrotikId = null): RemoteActionResultDTO
+    {
+        try {
+            $payload = array_filter([
+                'name' => $secretSpec['username'] ?? null,
+                'password' => $secretSpec['password'] ?? null,
+                'service' => 'pppoe',
+                'profile' => $secretSpec['profile'] ?? 'default',
+                'remote-address' => $secretSpec['ip_address'] ?? null,
+                'comment' => $secretSpec['comment'] ?? 'Managed by NetControl NOC',
+                'disabled' => ! empty($secretSpec['disabled']) ? 'true' : 'false',
+            ], fn ($v) => $v !== null && $v !== '');
+
+            if ($mikrotikId) {
+                $resp = $this->client($router, true)->patch('/ppp/secret/'.$mikrotikId, $payload);
+                $id = $mikrotikId;
+            } else {
+                $resp = $this->client($router, true)->put('/ppp/secret', $payload);
+                $id = $resp->json('.id');
+            }
+
+            return new RemoteActionResultDTO($resp->successful(), false, $resp->successful() ? 'succeeded' : 'failed', $resp->successful() ? "PPPoE secret [{$payload['name']}] synced." : $resp->body(), $resp->successful() ? 'verified' : 'failed', payload: ['mikrotik_id' => $id]);
+        } catch (Throwable $e) {
+            return new RemoteActionResultDTO(false, false, 'failed', $e->getMessage(), 'failed');
+        }
+    }
+
+    public function setPppSecretDisabled(Router $router, string $mikrotikId, bool $disabled): RemoteActionResultDTO
+    {
+        try {
+            $resp = $this->client($router, true)->patch('/ppp/secret/'.$mikrotikId, ['disabled' => $disabled ? 'true' : 'false']);
+
+            return new RemoteActionResultDTO($resp->successful(), false, $resp->successful() ? 'succeeded' : 'failed', $resp->successful() ? 'PPPoE secret status updated.' : $resp->body(), $resp->successful() ? 'verified' : 'failed');
+        } catch (Throwable $e) {
+            return new RemoteActionResultDTO(false, false, 'failed', $e->getMessage(), 'failed');
+        }
+    }
 }

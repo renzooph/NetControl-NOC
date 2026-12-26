@@ -32,6 +32,7 @@ class RolesAndPermissionsSeeder extends Seeder
 
             // Router & Remote Actions
             ['name' => 'View Router Management', 'slug' => 'router.view', 'module' => 'router'],
+            ['name' => 'Manage Multi-Router', 'slug' => 'router.manage', 'module' => 'router'],
             ['name' => 'Configure Router Connection', 'slug' => 'router.configure', 'module' => 'router'],
             ['name' => 'Execute Remote Actions', 'slug' => 'remote.execute', 'module' => 'router'],
             ['name' => 'Reboot Router', 'slug' => 'router.reboot', 'module' => 'router'],
@@ -45,6 +46,35 @@ class RolesAndPermissionsSeeder extends Seeder
             ['name' => 'View Alerts', 'slug' => 'alerts.view', 'module' => 'alerts'],
             ['name' => 'Acknowledge Alerts', 'slug' => 'alerts.acknowledge', 'module' => 'alerts'],
             ['name' => 'Manage Alert Rules & Telegram', 'slug' => 'alerts.manage', 'module' => 'alerts'],
+
+            // Hotspot & Voucher System (Bagian 13)
+            ['name' => 'View Vouchers & Packages', 'slug' => 'voucher.view', 'module' => 'voucher'],
+            ['name' => 'Create Voucher Packages', 'slug' => 'voucher.create', 'module' => 'voucher'],
+            ['name' => 'Edit Voucher Packages', 'slug' => 'voucher.edit', 'module' => 'voucher'],
+            ['name' => 'Delete Voucher Packages', 'slug' => 'voucher.delete', 'module' => 'voucher'],
+            ['name' => 'Generate Voucher Batches', 'slug' => 'voucher.generate', 'module' => 'voucher'],
+            ['name' => 'Sell Vouchers (POS)', 'slug' => 'voucher.sell', 'module' => 'voucher'],
+            ['name' => 'Print Vouchers', 'slug' => 'voucher.print', 'module' => 'voucher'],
+            ['name' => 'Sync Vouchers to MikroTik', 'slug' => 'voucher.sync', 'module' => 'voucher'],
+            ['name' => 'Revoke / Disable Vouchers', 'slug' => 'voucher.revoke', 'module' => 'voucher'],
+
+            // Hotspot Live & Walled Garden
+            ['name' => 'View Hotspot Active Users & Hosts', 'slug' => 'hotspot.view', 'module' => 'hotspot'],
+            ['name' => 'Kick / Block Hotspot Users', 'slug' => 'hotspot.kick', 'module' => 'hotspot'],
+
+            // Reseller Management
+            ['name' => 'Manage Resellers & Stock', 'slug' => 'reseller.manage', 'module' => 'reseller'],
+            ['name' => 'Reseller Wallet Deposit', 'slug' => 'reseller.deposit', 'module' => 'reseller'],
+            ['name' => 'Reseller Wallet Withdraw', 'slug' => 'reseller.withdraw', 'module' => 'reseller'],
+            ['name' => 'Access Own Reseller Portal', 'slug' => 'reseller.portal', 'module' => 'reseller'],
+
+            // Payment, Billing & Financial Reports
+            ['name' => 'View Payments & QRIS Orders', 'slug' => 'payment.view', 'module' => 'payment'],
+            ['name' => 'Configure Payment Gateways', 'slug' => 'payment.configure', 'module' => 'payment'],
+            ['name' => 'Refund Payments & Sales', 'slug' => 'payment.refund', 'module' => 'payment'],
+            ['name' => 'Manage Monthly Billing & PPPoE', 'slug' => 'billing.manage', 'module' => 'billing'],
+            ['name' => 'View Financial & Sales Reports', 'slug' => 'reports.view', 'module' => 'reports'],
+            ['name' => 'Export Financial Reports', 'slug' => 'reports.export', 'module' => 'reports'],
 
             // System & Security
             ['name' => 'View Audit Logs', 'slug' => 'audit.view', 'module' => 'system'],
@@ -60,57 +90,94 @@ class RolesAndPermissionsSeeder extends Seeder
             );
         }
 
-        $superAdminRole = Role::query()->updateOrCreate(
-            ['slug' => 'super_admin'],
-            [
+        $rolesSpec = [
+            'super_admin' => [
                 'name' => 'Super Admin',
-                'description' => 'Full system access including user management, system configuration, remote reboot, and backup restore.',
-                'is_system' => true,
-            ]
-        );
-
-        $networkAdminRole = Role::query()->updateOrCreate(
-            ['slug' => 'network_admin'],
-            [
+                'description' => 'Full system access including user management, payment secrets, router credentials, remote reboot, and restore.',
+                'perms' => array_keys($permissionModels),
+            ],
+            'admin' => [
+                'name' => 'Admin',
+                'description' => 'Manages RT/RW Net customers, vouchers, routers, cashiers, resellers, billing, and financial reports.',
+                'perms' => [
+                    'dashboard.view', 'monitoring.view', 'monitoring.poll', 'analytics.view',
+                    'devices.view', 'devices.manage', 'clients.view', 'clients.manage', 'clients.suspend',
+                    'bandwidth.view', 'bandwidth.manage', 'router.view', 'router.manage', 'remote.execute',
+                    'backups.view', 'backups.create', 'alerts.view', 'alerts.acknowledge',
+                    'voucher.view', 'voucher.create', 'voucher.edit', 'voucher.delete', 'voucher.generate',
+                    'voucher.sell', 'voucher.print', 'voucher.sync', 'voucher.revoke',
+                    'hotspot.view', 'hotspot.kick',
+                    'reseller.manage', 'reseller.deposit', 'reseller.withdraw',
+                    'payment.view', 'payment.refund', 'billing.manage',
+                    'reports.view', 'reports.export', 'audit.view',
+                ],
+            ],
+            'network_admin' => [
                 'name' => 'Network Administrator',
-                'description' => 'Monitors network health, manages clients, devices, bandwidth policies, backups, and allowed remote actions.',
-                'is_system' => true,
-            ]
-        );
-
-        $viewerRole = Role::query()->updateOrCreate(
-            ['slug' => 'viewer'],
-            [
+                'description' => 'Monitors network health, manages clients, devices, bandwidth, hotspot sync, backups, and allowed remote actions.',
+                'perms' => [
+                    'dashboard.view', 'monitoring.view', 'monitoring.poll', 'analytics.view',
+                    'devices.view', 'devices.manage', 'clients.view', 'clients.manage', 'clients.suspend',
+                    'bandwidth.view', 'bandwidth.manage', 'router.view', 'router.manage', 'remote.execute', 'router.reboot',
+                    'backups.view', 'backups.create', 'alerts.view', 'alerts.acknowledge',
+                    'voucher.view', 'voucher.create', 'voucher.edit', 'voucher.generate', 'voucher.sell',
+                    'voucher.print', 'voucher.sync', 'voucher.revoke',
+                    'hotspot.view', 'hotspot.kick', 'billing.manage', 'reports.view', 'audit.view',
+                ],
+            ],
+            'cashier' => [
+                'name' => 'Cashier',
+                'description' => 'POS voucher sales, thermal printing, and own sales history (zero access to router/payment/system settings).',
+                'perms' => [
+                    'voucher.view', 'voucher.sell', 'voucher.print', 'payment.view',
+                ],
+            ],
+            'reseller' => [
+                'name' => 'Reseller',
+                'description' => 'Accesses own wallet balance, assigned voucher stock, voucher selling, commissions, and own reports.',
+                'perms' => [
+                    'reseller.portal', 'voucher.sell', 'voucher.print',
+                ],
+            ],
+            'technician' => [
+                'name' => 'Technician',
+                'description' => 'Router monitoring, hotspot active users, device health, and client troubleshooting.',
+                'perms' => [
+                    'dashboard.view', 'monitoring.view', 'monitoring.poll', 'devices.view',
+                    'clients.view', 'router.view', 'hotspot.view', 'hotspot.kick', 'alerts.view',
+                ],
+            ],
+            'viewer' => [
                 'name' => 'Viewer',
                 'description' => 'Read-only access to dashboards, monitoring, analytics, events, and reports.',
-                'is_system' => true,
-            ]
-        );
-
-        $superAdminRole->permissions()->sync(collect($permissionModels)->pluck('id'));
-
-        $networkAdminSlugs = [
-            'dashboard.view', 'monitoring.view', 'monitoring.poll', 'analytics.view',
-            'devices.view', 'devices.manage',
-            'clients.view', 'clients.manage', 'clients.suspend',
-            'bandwidth.view', 'bandwidth.manage',
-            'router.view', 'remote.execute', 'router.reboot',
-            'backups.view', 'backups.create',
-            'alerts.view', 'alerts.acknowledge',
-            'audit.view',
+                'perms' => [
+                    'dashboard.view', 'monitoring.view', 'analytics.view',
+                    'devices.view', 'clients.view', 'bandwidth.view',
+                    'router.view', 'backups.view', 'alerts.view', 'voucher.view', 'hotspot.view', 'reports.view',
+                ],
+            ],
+            'customer' => [
+                'name' => 'Customer',
+                'description' => 'Customer self-service account for personal subscription and order tracking.',
+                'perms' => [],
+            ],
         ];
-        $networkAdminRole->permissions()->sync(
-            collect($networkAdminSlugs)->map(fn ($s) => $permissionModels[$s]->id)
-        );
 
-        $viewerSlugs = [
-            'dashboard.view', 'monitoring.view', 'analytics.view',
-            'devices.view', 'clients.view', 'bandwidth.view',
-            'router.view', 'backups.view', 'alerts.view',
-        ];
-        $viewerRole->permissions()->sync(
-            collect($viewerSlugs)->map(fn ($s) => $permissionModels[$s]->id)
-        );
+        $roleModels = [];
+        foreach ($rolesSpec as $slug => $cfg) {
+            $role = Role::query()->updateOrCreate(
+                ['slug' => $slug],
+                [
+                    'name' => $cfg['name'],
+                    'description' => $cfg['description'],
+                    'is_system' => true,
+                ]
+            );
+            $role->permissions()->sync(
+                collect($cfg['perms'])->map(fn ($s) => $permissionModels[$s]->id)
+            );
+            $roleModels[$slug] = $role;
+        }
 
         // Never seed hardcoded dev passwords in production and never overwrite existing rotated passwords
         if (app()->environment('production')) {
@@ -129,7 +196,7 @@ class RolesAndPermissionsSeeder extends Seeder
                         'email_verified_at' => now(),
                     ]
                 );
-                $superAdmin->roles()->syncWithoutDetaching([$superAdminRole->id]);
+                $superAdmin->roles()->syncWithoutDetaching([$roleModels['super_admin']->id]);
             } else {
                 $this->command?->warn('Production mode: skipping default dev accounts. Set SEED_SUPERADMIN_EMAIL and SEED_SUPERADMIN_PASSWORD (>=12 chars) to provision initial Super Admin.');
             }
@@ -138,43 +205,27 @@ class RolesAndPermissionsSeeder extends Seeder
         }
 
         // Local/testing accounts only (firstOrCreate ensures rotated passwords are never overwritten)
-        $superAdmin = User::query()->firstOrCreate(
-            ['email' => 'superadmin@netcontrol.local'],
-            [
-                'name' => 'NOC Super Admin',
-                'username' => 'superadmin',
-                'password' => Hash::make('NetControl#2026!'),
-                'is_active' => true,
-                'timezone' => 'Asia/Jakarta',
-                'email_verified_at' => now(),
-            ]
-        );
-        $superAdmin->roles()->syncWithoutDetaching([$superAdminRole->id]);
+        $devAccounts = [
+            ['email' => 'superadmin@netcontrol.local', 'name' => 'NOC Super Admin', 'username' => 'superadmin', 'password' => 'NetControl#2026!', 'role' => 'super_admin'],
+            ['email' => 'netadmin@netcontrol.local', 'name' => 'Network Administrator', 'username' => 'netadmin', 'password' => 'NetAdmin#2026!', 'role' => 'network_admin'],
+            ['email' => 'viewer@netcontrol.local', 'name' => 'NOC Viewer', 'username' => 'viewer', 'password' => 'NetViewer#2026!', 'role' => 'viewer'],
+            ['email' => 'cashier@netcontrol.local', 'name' => 'POS Cashier', 'username' => 'cashier', 'password' => 'NetCashier#2026!', 'role' => 'cashier'],
+            ['email' => 'reseller@netcontrol.local', 'name' => 'Agen Reseller 01', 'username' => 'reseller01', 'password' => 'NetReseller#2026!', 'role' => 'reseller'],
+        ];
 
-        $netAdmin = User::query()->firstOrCreate(
-            ['email' => 'netadmin@netcontrol.local'],
-            [
-                'name' => 'Network Administrator',
-                'username' => 'netadmin',
-                'password' => Hash::make('NetAdmin#2026!'),
-                'is_active' => true,
-                'timezone' => 'Asia/Jakarta',
-                'email_verified_at' => now(),
-            ]
-        );
-        $netAdmin->roles()->syncWithoutDetaching([$networkAdminRole->id]);
-
-        $viewer = User::query()->firstOrCreate(
-            ['email' => 'viewer@netcontrol.local'],
-            [
-                'name' => 'NOC Viewer',
-                'username' => 'viewer',
-                'password' => Hash::make('NetViewer#2026!'),
-                'is_active' => true,
-                'timezone' => 'Asia/Jakarta',
-                'email_verified_at' => now(),
-            ]
-        );
-        $viewer->roles()->syncWithoutDetaching([$viewerRole->id]);
+        foreach ($devAccounts as $acc) {
+            $u = User::query()->firstOrCreate(
+                ['email' => $acc['email']],
+                [
+                    'name' => $acc['name'],
+                    'username' => $acc['username'],
+                    'password' => Hash::make($acc['password']),
+                    'is_active' => true,
+                    'timezone' => 'Asia/Jakarta',
+                    'email_verified_at' => now(),
+                ]
+            );
+            $u->roles()->syncWithoutDetaching([$roleModels[$acc['role']]->id]);
+        }
     }
 }

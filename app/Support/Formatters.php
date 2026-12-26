@@ -92,4 +92,34 @@ class Formatters
 
         return implode(' ', $parts);
     }
+
+    public static function rupiah(int|float|null $amount): string
+    {
+        if ($amount === null) {
+            return 'Rp 0';
+        }
+
+        $neg = $amount < 0 ? '-' : '';
+
+        return $neg.'Rp '.number_format(abs((int) round($amount)), 0, ',', '.');
+    }
+
+    public static function duration(?int $seconds): string
+    {
+        if (! $seconds || $seconds <= 0) {
+            return 'Unlimited';
+        }
+
+        if ($seconds % 86400 === 0) {
+            return ($seconds / 86400).' Hari';
+        }
+        if ($seconds % 3600 === 0) {
+            return ($seconds / 3600).' Jam';
+        }
+        if ($seconds % 60 === 0) {
+            return ($seconds / 60).' Menit';
+        }
+
+        return self::uptime($seconds);
+    }
 }

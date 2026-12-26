@@ -1,10 +1,16 @@
 <?php
 
 use App\Http\Controllers\Api\ApiController;
+use App\Http\Controllers\Api\PaymentWebhookController;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('v1')->group(function () {
     Route::get('/health', [ApiController::class, 'health'])->name('api.health');
+
+    // Payment Gateway Signed Webhook Receiver (Signature verified, Idempotent, Rate-Limited)
+    Route::post('/webhooks/payment/{provider}', PaymentWebhookController::class)
+        ->middleware('throttle:120,1')
+        ->name('api.webhooks.payment');
 
     Route::middleware(['auth:sanctum', 'active', 'throttle:60,1'])->group(function () {
         Route::get('/status', [ApiController::class, 'status'])

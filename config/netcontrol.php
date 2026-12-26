@@ -129,4 +129,36 @@ return [
         'data_retention_days' => (int) env('DATA_RETENTION_DAYS', 90),
         'backup_retention_count' => (int) env('BACKUP_RETENTION_COUNT', 30),
     ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Hotspot, Voucher & Self-Service Portal Configuration
+    |--------------------------------------------------------------------------
+    */
+    'hotspot' => [
+        'public_domain' => env('NOC_PUBLIC_DOMAIN', 'noc.3bersaudaraa.web.id'),
+        'portal_url' => env('HOTSPOT_PORTAL_URL', 'https://noc.3bersaudaraa.web.id/buy'),
+        'wifi_name' => env('HOTSPOT_WIFI_NAME', '3Bersaudara WiFi'),
+        'wifi_ssid' => env('HOTSPOT_WIFI_SSID', '3Bersaudara-Hotspot'),
+        'support_contact' => env('HOTSPOT_SUPPORT_CONTACT', ''),
+        'hotspot_login_url' => env('HOTSPOT_LOGIN_URL', 'http://hotspot.local/login'),
+        'qr_mode' => env('HOTSPOT_QR_MODE', 'portal_only'), // portal_only (safe default), mikrotik_login_url
+        'order_expiry_minutes' => (int) env('QRIS_ORDER_EXPIRY_MINUTES', 15),
+        'circuit_breaker_threshold' => (int) env('ROUTER_CIRCUIT_THRESHOLD', 5),
+        'circuit_breaker_cooldown_seconds' => (int) env('ROUTER_CIRCUIT_COOLDOWN', 180),
+        'active_users_cache_ttl' => (int) env('HOTSPOT_ACTIVE_CACHE_TTL', 45),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | WhatsApp Official API Integration (Optional)
+    |--------------------------------------------------------------------------
+    */
+    'whatsapp' => [
+        'enabled' => (bool) env('WHATSAPP_ENABLED', false),
+        'provider' => env('WHATSAPP_PROVIDER', 'meta_cloud'),
+        'api_url' => env('WHATSAPP_API_URL', ''),
+        'api_token' => env('WHATSAPP_API_TOKEN', ''),
+        'phone_number_id' => env('WHATSAPP_PHONE_NUMBER_ID', ''),
+    ],
 ];

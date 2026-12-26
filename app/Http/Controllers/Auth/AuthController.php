@@ -181,7 +181,14 @@ class AuthController extends Controller
         $this->auditLogger->logLogin($user->email, 'success', $user);
         $this->auditLogger->log('auth.login', 'auth', "User {$user->email} signed in.", $user, null, ['ip' => $ip], 'success', $user);
 
-        return redirect()->intended(route('dashboard'));
+        $defaultRoute = match (true) {
+            $user->hasPermission('dashboard.view') => route('dashboard'),
+            $user->hasRole('reseller') => route('reseller.portal'),
+            $user->hasPermission('voucher.sell') => route('pos.index'),
+            default => route('profile.security'),
+        };
+
+        return redirect()->intended($defaultRoute);
     }
 
     public function logout(Request $request): RedirectResponse

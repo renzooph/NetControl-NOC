@@ -13,8 +13,7 @@ use App\Models\Router;
  *
  * Strictly enforces an allowlist of operations — no arbitrary CLI execution
  * is permitted through this interface. Both MockRouterProvider and
- * MikroTikRouterProvider implement the exact same contract so switching
- * NETWORK_DRIVER=mock <-> mikrotik requires zero UI or business-logic changes.
+ * MikroTikRouterProvider implement the exact same contract.
  */
 interface RouterProviderInterface
 {
@@ -63,4 +62,69 @@ interface RouterProviderInterface
 
     /** @return array{success: bool, is_simulated: bool, format: string, content: string, message: string} */
     public function createSanitizedBackup(Router $router): array;
+
+    // =========================================================================
+    // HOTSPOT PROFILES (RouterOS v7 /ip/hotspot/user/profile)
+    // =========================================================================
+
+    /** @return array<int, array<string, mixed>> */
+    public function getHotspotProfiles(Router $router): array;
+
+    public function syncHotspotProfile(Router $router, array $profileSpec): RemoteActionResultDTO;
+
+    public function deleteHotspotProfile(Router $router, string $profileIdOrName): RemoteActionResultDTO;
+
+    // =========================================================================
+    // HOTSPOT USERS (RouterOS v7 /ip/hotspot/user — .id based mutations)
+    // =========================================================================
+
+    /** @return array<int, array<string, mixed>> */
+    public function getHotspotUsers(Router $router): array;
+
+    public function createHotspotUser(Router $router, array $userSpec): RemoteActionResultDTO;
+
+    public function updateHotspotUser(Router $router, string $mikrotikId, array $userSpec): RemoteActionResultDTO;
+
+    public function setHotspotUserDisabled(Router $router, string $mikrotikId, bool $disabled): RemoteActionResultDTO;
+
+    public function deleteHotspotUser(Router $router, string $mikrotikId): RemoteActionResultDTO;
+
+    public function resetHotspotUserCounters(Router $router, string $mikrotikId): RemoteActionResultDTO;
+
+    // =========================================================================
+    // HOTSPOT ACTIVE USERS, HOSTS, IP BINDINGS & WALLED GARDEN
+    // =========================================================================
+
+    /** @return array<int, array<string, mixed>> */
+    public function getHotspotActiveUsers(Router $router): array;
+
+    public function kickHotspotActiveUser(Router $router, string $activeId): RemoteActionResultDTO;
+
+    /** @return array<int, array<string, mixed>> */
+    public function getHotspotHosts(Router $router): array;
+
+    /** @return array<int, array<string, mixed>> */
+    public function getHotspotIpBindings(Router $router): array;
+
+    public function createHotspotIpBinding(Router $router, string $macAddress, string $type = 'bypassed', ?string $ipAddress = null, ?string $comment = null): RemoteActionResultDTO;
+
+    public function removeHotspotIpBinding(Router $router, string $bindingId): RemoteActionResultDTO;
+
+    /** @return array<int, array<string, mixed>> */
+    public function getWalledGardenEntries(Router $router): array;
+
+    public function syncWalledGardenDomain(Router $router, string $domain, string $action = 'allow', ?string $comment = null): RemoteActionResultDTO;
+
+    public function removeWalledGardenEntry(Router $router, string $entryId): RemoteActionResultDTO;
+
+    // =========================================================================
+    // PPPoE SECRETS (RT/RW Net Monthly Subscriptions)
+    // =========================================================================
+
+    /** @return array<int, array<string, mixed>> */
+    public function getPppSecrets(Router $router): array;
+
+    public function syncPppSecret(Router $router, array $secretSpec, ?string $mikrotikId = null): RemoteActionResultDTO;
+
+    public function setPppSecretDisabled(Router $router, string $mikrotikId, bool $disabled): RemoteActionResultDTO;
 }

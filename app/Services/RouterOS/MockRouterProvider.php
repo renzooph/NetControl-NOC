@@ -349,4 +349,204 @@ RSC;
             'message' => 'Simulated sanitized RouterOS export created (hide-sensitive).',
         ];
     }
+
+    // =========================================================================
+    // SIMULATED HOTSPOT & PPPoE IMPLEMENTATION (Full Business Logic Parity)
+    // =========================================================================
+
+    public function getHotspotProfiles(Router $router): array
+    {
+        return \App\Models\VoucherProfile::query()
+            ->where(fn ($q) => $q->where('router_id', $router->id)->orWhereNull('router_id'))
+            ->get()
+            ->map(fn ($p) => [
+                '.id' => $p->mikrotik_profile_id ?: '*SIMPROF'.$p->id,
+                'name' => $p->mikrotik_profile_name,
+                'rate-limit' => $p->routerOsRateLimit(),
+                'shared-users' => (string) $p->shared_users,
+                'is_simulated' => true,
+            ])->all();
+    }
+
+    public function syncHotspotProfile(Router $router, array $profileSpec): RemoteActionResultDTO
+    {
+        $name = (string) ($profileSpec['name'] ?? 'default');
+        $simId = '*SIMP'.substr(md5($router->id.':'.$name), 0, 6);
+
+        return new RemoteActionResultDTO(
+            success: true,
+            isSimulated: true,
+            status: 'simulated',
+            message: "Simulated Hotspot profile [{$name}] synced to MockRouter.",
+            verificationStatus: 'verified',
+            payload: ['mikrotik_id' => $simId],
+        );
+    }
+
+    public function deleteHotspotProfile(Router $router, string $profileIdOrName): RemoteActionResultDTO
+    {
+        return new RemoteActionResultDTO(true, true, 'simulated', "Simulated removal of Hotspot profile [{$profileIdOrName}].", 'verified');
+    }
+
+    public function getHotspotUsers(Router $router): array
+    {
+        return \App\Models\Voucher::query()
+            ->where('router_id', $router->id)
+            ->whereNotNull('mikrotik_user_id')
+            ->get()
+            ->map(fn ($v) => [
+                '.id' => $v->mikrotik_user_id,
+                'name' => $v->username,
+                'profile' => $v->profile?->mikrotik_profile_name ?? 'default',
+                'disabled' => in_array($v->auth_status, ['disabled', 'expired'], true) ? 'true' : 'false',
+                'uptime' => $v->uptime_used_seconds.'s',
+                'bytes-in' => (string) $v->bytes_in,
+                'bytes-out' => (string) $v->bytes_out,
+                'mac-address' => $v->bound_mac_address,
+                'is_simulated' => true,
+            ])->all();
+    }
+
+    public function createHotspotUser(Router $router, array $userSpec): RemoteActionResultDTO
+    {
+        $username = (string) ($userSpec['username'] ?? $userSpec['name'] ?? 'user');
+        $simId = '*SIMU'.substr(md5($router->id.':'.$username), 0, 7);
+
+        return new RemoteActionResultDTO(
+            success: true,
+            isSimulated: true,
+            status: 'simulated',
+            message: "Simulated Hotspot user [{$username}] created & verified on MockRouter.",
+            verificationStatus: 'verified',
+            payload: ['mikrotik_id' => $simId],
+        );
+    }
+
+    public function updateHotspotUser(Router $router, string $mikrotikId, array $userSpec): RemoteActionResultDTO
+    {
+        return new RemoteActionResultDTO(true, true, 'simulated', "Simulated Hotspot user [{$mikrotikId}] updated.", 'verified');
+    }
+
+    public function setHotspotUserDisabled(Router $router, string $mikrotikId, bool $disabled): RemoteActionResultDTO
+    {
+        return new RemoteActionResultDTO(true, true, 'simulated', "Simulated Hotspot user [{$mikrotikId}] disabled=".($disabled ? 'true' : 'false').'.', 'verified');
+    }
+
+    public function deleteHotspotUser(Router $router, string $mikrotikId): RemoteActionResultDTO
+    {
+        return new RemoteActionResultDTO(true, true, 'simulated', "Simulated Hotspot user [{$mikrotikId}] deleted.", 'verified');
+    }
+
+    public function resetHotspotUserCounters(Router $router, string $mikrotikId): RemoteActionResultDTO
+    {
+        return new RemoteActionResultDTO(true, true, 'simulated', "Simulated counters reset for [{$mikrotikId}].", 'verified');
+    }
+
+    public function getHotspotActiveUsers(Router $router): array
+    {
+        return \App\Models\Voucher::query()
+            ->with('profile')
+            ->where('router_id', $router->id)
+            ->where('auth_status', 'active')
+            ->get()
+            ->values()
+            ->map(fn ($v, $idx) => [
+                'id' => '*SIMACT'.$v->id,
+                'voucher_id' => $v->id,
+                'user' => $v->username,
+                'username' => $v->username,
+                'address' => '192.168.88.'.(100 + ($idx % 120)),
+                'ip_address' => '192.168.88.'.(100 + ($idx % 120)),
+                'mac_address' => $v->bound_mac_address ?: sprintf('AA:BB:CC:00:%02X:%02X', ($v->id >> 8) & 0xFF, $v->id & 0xFF),
+                'profile' => $v->profile?->name ?? 'default',
+                'uptime' => \App\Support\Formatters::uptime($v->uptime_used_seconds ?: 1240),
+                'uptime_seconds' => $v->uptime_used_seconds ?: 1240,
+                'bytes_in' => $v->bytes_in ?: 125_000_000,
+                'bytes_out' => $v->bytes_out ?: 18_000_000,
+                'server' => 'hotspot1',
+                'first_login_at' => $v->first_login_at,
+                'expires_at' => $v->expires_at,
+                'is_simulated' => true,
+            ])->all();
+    }
+
+    public function kickHotspotActiveUser(Router $router, string $activeId): RemoteActionResultDTO
+    {
+        return new RemoteActionResultDTO(true, true, 'simulated', "Simulated disconnect of active session [{$activeId}].", 'verified');
+    }
+
+    public function getHotspotHosts(Router $router): array
+    {
+        return [
+            ['id' => '*SIMH1', '.id' => '*SIMH1', 'mac_address' => 'AA:11:22:33:44:55', 'mac-address' => 'AA:11:22:33:44:55', 'address' => '192.168.88.101', 'to-address' => '192.168.88.101', 'authorized' => true, 'bypassed' => false, 'is_simulated' => true],
+            ['id' => '*SIMH2', '.id' => '*SIMH2', 'mac_address' => 'AA:11:22:33:44:66', 'mac-address' => 'AA:11:22:33:44:66', 'address' => '192.168.88.102', 'to-address' => '192.168.88.102', 'authorized' => false, 'bypassed' => false, 'is_simulated' => true],
+        ];
+    }
+
+    public function getHotspotIpBindings(Router $router): array
+    {
+        return [
+            ['id' => '*SIMB1', '.id' => '*SIMB1', 'mac_address' => '78:44:76:54:A2:10', 'mac-address' => '78:44:76:54:A2:10', 'address' => '192.168.88.2', 'type' => 'bypassed', 'comment' => 'Access Point Management (Simulated)', 'is_simulated' => true],
+        ];
+    }
+
+    public function createHotspotIpBinding(Router $router, string $macAddress, string $type = 'bypassed', ?string $ipAddress = null, ?string $comment = null): RemoteActionResultDTO
+    {
+        return new RemoteActionResultDTO(true, true, 'simulated', "Simulated IP Binding ({$type}) created for {$macAddress}.", 'verified', payload: ['.id' => '*SIMB'.substr(md5($macAddress), 0, 5)]);
+    }
+
+    public function removeHotspotIpBinding(Router $router, string $bindingId): RemoteActionResultDTO
+    {
+        return new RemoteActionResultDTO(true, true, 'simulated', "Simulated IP Binding [{$bindingId}] removed.", 'verified');
+    }
+
+    public function getWalledGardenEntries(Router $router): array
+    {
+        return \App\Models\WalledGardenEntry::query()
+            ->where('router_id', $router->id)
+            ->get()
+            ->map(fn ($e) => [
+                '.id' => $e->mikrotik_id ?: '*SIMWG'.$e->id,
+                'dst-host' => $e->domain,
+                'action' => $e->action,
+                'is_simulated' => true,
+            ])->all();
+    }
+
+    public function syncWalledGardenDomain(Router $router, string $domain, string $action = 'allow', ?string $comment = null): RemoteActionResultDTO
+    {
+        return new RemoteActionResultDTO(true, true, 'simulated', "Simulated Walled Garden [{$domain}] synced.", 'verified', payload: ['mikrotik_id' => '*SIMWG'.substr(md5($domain), 0, 6)]);
+    }
+
+    public function removeWalledGardenEntry(Router $router, string $entryId): RemoteActionResultDTO
+    {
+        return new RemoteActionResultDTO(true, true, 'simulated', "Simulated Walled Garden [{$entryId}] removed.", 'verified');
+    }
+
+    public function getPppSecrets(Router $router): array
+    {
+        return \App\Models\CustomerSubscription::query()
+            ->where('router_id', $router->id)
+            ->where('service_type', 'pppoe')
+            ->get()
+            ->map(fn ($s) => [
+                '.id' => $s->mikrotik_secret_id ?: '*SIMPPP'.$s->id,
+                'name' => $s->username,
+                'profile' => $s->plan?->mikrotik_profile ?? 'default',
+                'disabled' => $s->status !== 'active' ? 'true' : 'false',
+                'is_simulated' => true,
+            ])->all();
+    }
+
+    public function syncPppSecret(Router $router, array $secretSpec, ?string $mikrotikId = null): RemoteActionResultDTO
+    {
+        $name = (string) ($secretSpec['username'] ?? 'pppoe-user');
+
+        return new RemoteActionResultDTO(true, true, 'simulated', "Simulated PPPoE secret [{$name}] synced.", 'verified', payload: ['mikrotik_id' => $mikrotikId ?: '*SIMPPP'.substr(md5($name), 0, 6)]);
+    }
+
+    public function setPppSecretDisabled(Router $router, string $mikrotikId, bool $disabled): RemoteActionResultDTO
+    {
+        return new RemoteActionResultDTO(true, true, 'simulated', "Simulated PPPoE secret [{$mikrotikId}] disabled=".($disabled ? 'true' : 'false').'.', 'verified');
+    }
 }

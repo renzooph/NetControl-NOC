@@ -85,20 +85,42 @@
 
             {{-- Navigation Links --}}
             <nav class="flex-1 overflow-y-auto px-3.5 py-5 space-y-6 text-[13px]">
-                <div>
-                    @php $dashActive = request()->routeIs('dashboard'); @endphp
-                    <a href="{{ route('dashboard') }}"
-                       class="relative flex items-center gap-3 px-3 py-2.5 rounded-xl font-semibold transition-all {{ $dashActive ? 'bg-indigo-50/90 dark:bg-indigo-500/12 text-indigo-700 dark:text-indigo-300 shadow-2xs' : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100/80 dark:hover:bg-white/[0.04]' }}">
-                        @if ($dashActive)
-                            <span class="absolute left-0 top-2 bottom-2 w-1 rounded-r-full bg-gradient-to-b from-indigo-500 to-blue-500"></span>
-                        @endif
-                        <i data-lucide="layout-dashboard" class="w-4 h-4 shrink-0 {{ $dashActive ? 'text-indigo-600 dark:text-indigo-400' : 'text-slate-400 dark:text-slate-500' }}"></i>
-                        <span>Overview</span>
-                    </a>
-                </div>
+                @if ($user && $user->hasPermission('dashboard.view'))
+                    <div>
+                        @php $dashActive = request()->routeIs('dashboard'); @endphp
+                        <a href="{{ route('dashboard') }}"
+                           class="relative flex items-center gap-3 px-3 py-2.5 rounded-xl font-semibold transition-all {{ $dashActive ? 'bg-indigo-50/90 dark:bg-indigo-500/12 text-indigo-700 dark:text-indigo-300 shadow-2xs' : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100/80 dark:hover:bg-white/[0.04]' }}">
+                            @if ($dashActive)
+                                <span class="absolute left-0 top-2 bottom-2 w-1 rounded-r-full bg-gradient-to-b from-indigo-500 to-blue-500"></span>
+                            @endif
+                            <i data-lucide="layout-dashboard" class="w-4 h-4 shrink-0 {{ $dashActive ? 'text-indigo-600 dark:text-indigo-400' : 'text-slate-400 dark:text-slate-500' }}"></i>
+                            <span>Overview</span>
+                        </a>
+                    </div>
+                @endif
 
                 @php
+                    $pendingFulfillCount = \App\Models\VoucherOrder::query()->where('payment_status', 'paid')->where('fulfillment_status', '!=', 'fulfilled')->count();
                     $sections = [
+                        'HOTSPOT & VOUCHER' => [
+                            ['route' => 'hotspot.dashboard', 'label' => 'Dashboard Voucher', 'icon' => 'wifi', 'badge' => null, 'perm' => 'hotspot.view'],
+                            ['route' => 'pos.index', 'label' => 'Kasir / POS', 'icon' => 'shopping-bag', 'badge' => null, 'perm' => 'voucher.sell'],
+                            ['route' => 'hotspot.packages', 'label' => 'Paket Voucher', 'icon' => 'layers', 'badge' => null, 'perm' => 'voucher.view'],
+                            ['route' => 'hotspot.generate', 'label' => 'Generate & Import', 'icon' => 'sparkles', 'badge' => null, 'perm' => 'voucher.generate'],
+                            ['route' => 'hotspot.vouchers', 'label' => 'Semua Voucher', 'icon' => 'ticket', 'badge' => null, 'perm' => 'voucher.view'],
+                            ['route' => 'hotspot.active', 'label' => 'Active Users & Hosts', 'icon' => 'radio', 'badge' => null, 'perm' => 'hotspot.view'],
+                            ['route' => 'hotspot.sales', 'label' => 'Riwayat Penjualan', 'icon' => 'receipt', 'badge' => null, 'perm' => 'voucher.view'],
+                            ['route' => 'hotspot.resellers', 'label' => 'Reseller & Wallet', 'icon' => 'store', 'badge' => null, 'perm' => 'reseller.manage'],
+                            ['route' => 'reseller.portal', 'label' => 'Portal Reseller Saya', 'icon' => 'wallet', 'badge' => null, 'perm' => 'voucher.sell', 'roleOnly' => 'reseller'],
+                            ['route' => 'hotspot.qris-orders', 'label' => 'QRIS Orders', 'icon' => 'qr-code', 'badge' => $pendingFulfillCount > 0 ? $pendingFulfillCount : null, 'badgeColor' => 'amber', 'perm' => 'payment.view'],
+                            ['route' => 'hotspot.portal', 'label' => 'Captive Portal', 'icon' => 'globe', 'badge' => null, 'perm' => 'router.manage'],
+                            ['route' => 'hotspot.settings', 'label' => 'Hotspot & Walled Garden', 'icon' => 'wrench', 'badge' => null, 'perm' => 'router.manage'],
+                        ],
+                        'BILLING & KEUANGAN' => [
+                            ['route' => 'billing.index', 'label' => 'Billing & PPPoE', 'icon' => 'credit-card', 'badge' => null, 'perm' => 'billing.manage'],
+                            ['route' => 'finance.index', 'label' => 'Keuangan & Profit', 'icon' => 'trending-up', 'badge' => null, 'perm' => 'reports.view'],
+                            ['route' => 'notifications.index', 'label' => 'Notifikasi', 'icon' => 'message-square', 'badge' => null, 'perm' => 'settings.manage'],
+                        ],
                         'NETWORK' => [
                             ['route' => 'clients.index', 'label' => 'Clients', 'icon' => 'users', 'badge' => null, 'perm' => 'clients.view'],
                             ['route' => 'devices.index', 'label' => 'Devices', 'icon' => 'hard-drive', 'badge' => $unknownDeviceCount > 0 ? $unknownDeviceCount : null, 'badgeColor' => 'amber', 'perm' => 'devices.view'],
@@ -118,6 +140,7 @@
                         ],
                         'SYSTEM' => [
                             ['route' => 'users.index', 'label' => 'Users & Roles', 'icon' => 'shield', 'badge' => null, 'perm' => 'users.manage'],
+                            ['route' => 'settings.payment-gateways', 'label' => 'Payment Gateways', 'icon' => 'landmark', 'badge' => null, 'perm' => 'settings.manage'],
                             ['route' => 'settings.index', 'label' => 'Settings', 'icon' => 'sliders-horizontal', 'badge' => null, 'perm' => 'settings.manage'],
                             ['route' => 'audit-logs.index', 'label' => 'Audit Logs', 'icon' => 'file-clock', 'badge' => null, 'perm' => 'audit.view'],
                         ],
@@ -126,7 +149,15 @@
 
                 @foreach ($sections as $groupTitle => $items)
                     @php
-                        $visibleItems = collect($items)->filter(fn ($i) => $user && $user->hasPermission($i['perm']));
+                        $visibleItems = collect($items)->filter(function ($i) use ($user) {
+                            if (! $user || ! $user->hasPermission($i['perm'])) {
+                                return false;
+                            }
+                            if (! empty($i['roleOnly']) && ! $user->hasRole($i['roleOnly'])) {
+                                return false;
+                            }
+                            return true;
+                        });
                     @endphp
                     @if ($visibleItems->isNotEmpty())
                         <div>

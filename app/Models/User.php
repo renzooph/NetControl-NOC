@@ -69,6 +69,11 @@ class User extends Authenticatable
         return $this->hasMany(LoginLog::class);
     }
 
+    public function reseller(): \Illuminate\Database\Eloquent\Relations\HasOne
+    {
+        return $this->hasOne(Reseller::class);
+    }
+
     public function hasRole(string|array $slugs): bool
     {
         $slugs = is_array($slugs) ? $slugs : [$slugs];

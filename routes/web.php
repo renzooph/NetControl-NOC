@@ -5,10 +5,23 @@ use App\Http\Controllers\Auth\AuthController;
 use App\Http\Controllers\Auth\PasswordResetController;
 use App\Http\Controllers\Auth\TwoFactorController;
 use App\Http\Controllers\BackupDownloadController;
+use App\Http\Controllers\HotspotExportController;
 use App\Http\Controllers\SimulationModeController;
 use App\Livewire\Backups\BackupsManager;
 use App\Livewire\Bandwidth\BandwidthManager;
+use App\Livewire\Billing\BillingManager;
 use App\Livewire\Dashboard\Overview;
+use App\Livewire\Finance\FinanceReports;
+use App\Livewire\Hotspot\HotspotActiveUsers;
+use App\Livewire\Hotspot\HotspotDashboard;
+use App\Livewire\Hotspot\HotspotPortalGenerator;
+use App\Livewire\Hotspot\HotspotSettings;
+use App\Livewire\Hotspot\QrisOrdersManager;
+use App\Livewire\Hotspot\ResellersManager;
+use App\Livewire\Hotspot\VoucherGenerator;
+use App\Livewire\Hotspot\VoucherProfilesManager;
+use App\Livewire\Hotspot\VoucherSalesHistory;
+use App\Livewire\Hotspot\VouchersIndex;
 use App\Livewire\Monitoring\AlertsManager;
 use App\Livewire\Monitoring\AnalyticsView;
 use App\Livewire\Monitoring\EventsLog;
@@ -16,8 +29,14 @@ use App\Livewire\Monitoring\LiveTraffic;
 use App\Livewire\Network\ClientsManager;
 use App\Livewire\Network\DevicesManager;
 use App\Livewire\Network\TopologyView;
+use App\Livewire\Notifications\NotificationCenter;
+use App\Livewire\Portal\BuyVoucher;
+use App\Livewire\Portal\OrderCheck;
+use App\Livewire\Pos\CashierPos;
+use App\Livewire\Reseller\ResellerPortal;
 use App\Livewire\Router\RemoteActionsHistory;
 use App\Livewire\Router\RouterManagement;
+use App\Livewire\Settings\PaymentGatewaysSettings;
 use App\Livewire\System\AuditLogsView;
 use App\Livewire\System\ProfileSecurity;
 use App\Livewire\System\SettingsManager;
@@ -26,6 +45,12 @@ use Illuminate\Support\Facades\Route;
 
 // Prometheus scrape endpoint (protected by PROMETHEUS_BEARER_TOKEN)
 Route::get('/metrics', PrometheusController::class)->name('prometheus.metrics');
+
+// Public Self-Service QRIS Voucher Portal (Rate Limited, Mobile-First)
+Route::middleware('throttle:60,1')->group(function () {
+    Route::get('/buy', BuyVoucher::class)->name('portal.buy');
+    Route::get('/order/check', OrderCheck::class)->name('portal.order-check');
+});
 
 // Authentication routes
 Route::middleware('guest')->group(function () {
@@ -45,7 +70,7 @@ Route::post('/logout', [AuthController::class, 'logout'])
     ->middleware('auth')
     ->name('logout');
 
-// Authenticated NOC Application Routes (RBAC + Active + Idle Session Timeout Protected)
+// Authenticated NOC & RT/RW Net Application Routes (RBAC + Active + Idle Session Timeout Protected)
 Route::middleware(['auth', 'active', 'idle.timeout'])->group(function () {
     Route::get('/', Overview::class)
         ->middleware('permission:dashboard.view')
@@ -91,6 +116,88 @@ Route::middleware(['auth', 'active', 'idle.timeout'])->group(function () {
         ->middleware('permission:monitoring.view')
         ->name('events.index');
 
+    // HOTSPOT & VOUCHER PLATFORM
+    Route::prefix('hotspot')->name('hotspot.')->group(function () {
+        Route::get('/', HotspotDashboard::class)
+            ->middleware('permission:hotspot.view')
+            ->name('dashboard');
+
+        Route::get('/packages', VoucherProfilesManager::class)
+            ->middleware('permission:voucher.view')
+            ->name('packages');
+
+        Route::get('/generate', VoucherGenerator::class)
+            ->middleware('permission:voucher.generate')
+            ->name('generate');
+
+        Route::get('/vouchers', VouchersIndex::class)
+            ->middleware('permission:voucher.view')
+            ->name('vouchers');
+
+        Route::get('/vouchers/print', [HotspotExportController::class, 'printVouchers'])
+            ->middleware('permission:voucher.print')
+            ->name('vouchers.print');
+
+        Route::get('/batches/{batch}/csv', [HotspotExportController::class, 'downloadBatchCsv'])
+            ->middleware('permission:voucher.view')
+            ->name('batches.csv');
+
+        Route::get('/active', HotspotActiveUsers::class)
+            ->middleware('permission:hotspot.view')
+            ->name('active');
+
+        Route::get('/sales', VoucherSalesHistory::class)
+            ->middleware('permission:voucher.view')
+            ->name('sales');
+
+        Route::get('/resellers', ResellersManager::class)
+            ->middleware('permission:reseller.manage')
+            ->name('resellers');
+
+        Route::get('/qris-orders', QrisOrdersManager::class)
+            ->middleware('permission:payment.view')
+            ->name('qris-orders');
+
+        Route::get('/portal', HotspotPortalGenerator::class)
+            ->middleware('permission:router.manage')
+            ->name('portal');
+
+        Route::get('/portal/download-zip', [HotspotExportController::class, 'downloadCaptivePortalZip'])
+            ->middleware('permission:router.manage')
+            ->name('portal.download-zip');
+
+        Route::get('/settings', HotspotSettings::class)
+            ->middleware('permission:router.manage')
+            ->name('settings');
+    });
+
+    // DEDICATED CASHIER POS (Lightweight Layout)
+    Route::get('/pos', CashierPos::class)
+        ->middleware('permission:voucher.sell')
+        ->name('pos.index');
+
+    // ISOLATED RESELLER PORTAL
+    Route::get('/reseller', ResellerPortal::class)
+        ->middleware('permission:voucher.sell')
+        ->name('reseller.portal');
+
+    // RT/RW NET BILLING, FINANCE & NOTIFICATIONS
+    Route::get('/billing', BillingManager::class)
+        ->middleware('permission:billing.manage')
+        ->name('billing.index');
+
+    Route::get('/finance', FinanceReports::class)
+        ->middleware('permission:reports.view')
+        ->name('finance.index');
+
+    Route::get('/finance/export-csv', [HotspotExportController::class, 'exportFinanceCsv'])
+        ->middleware('permission:reports.export')
+        ->name('finance.export-csv');
+
+    Route::get('/notifications', NotificationCenter::class)
+        ->middleware('permission:settings.manage')
+        ->name('notifications.index');
+
     // MANAGEMENT
     Route::get('/router', RouterManagement::class)
         ->middleware('permission:router.view')
@@ -116,6 +223,10 @@ Route::middleware(['auth', 'active', 'idle.timeout'])->group(function () {
     Route::get('/settings', SettingsManager::class)
         ->middleware('permission:settings.manage')
         ->name('settings.index');
+
+    Route::get('/settings/payment-gateways', PaymentGatewaysSettings::class)
+        ->middleware('permission:settings.manage')
+        ->name('settings.payment-gateways');
 
     Route::get('/audit-logs', AuditLogsView::class)
         ->middleware('permission:audit.view')
