@@ -1,7 +1,9 @@
 <?php
 
+use App\Http\Middleware\EnforceIdleSessionTimeout;
 use App\Http\Middleware\EnsureUserIsActive;
 use App\Http\Middleware\RequirePermission;
+use App\Http\Middleware\ResolveClientIp;
 use App\Http\Middleware\SecurityHeaders;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
@@ -16,9 +18,12 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware) {
-        // Trust only private/Docker reverse proxy networks (Nginx) for X-Forwarded-* headers
+        // Resolve real client IP behind Nginx + Cloudflare Tunnel before proxy/rate-limit checks
+        $middleware->prepend(ResolveClientIp::class);
+
+        // Trust only private/Docker/loopback proxy networks (Nginx & Cloudflare Tunnel daemon)
         $middleware->trustProxies(
-            at: ['127.0.0.1', '10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16'],
+            at: ['127.0.0.1', '::1', '10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16'],
             headers: Request::HEADER_X_FORWARDED_FOR
                 | Request::HEADER_X_FORWARDED_HOST
                 | Request::HEADER_X_FORWARDED_PORT
@@ -30,6 +35,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->alias([
             'permission' => RequirePermission::class,
             'active' => EnsureUserIsActive::class,
+            'idle.timeout' => EnforceIdleSessionTimeout::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions) {

@@ -6,7 +6,11 @@
             <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">Per-person multi-device grouping keeps one resident from saturating the fiber line. Every rule is validated and previewed prior to dispatch.</p>
         </div>
         @can('bandwidth.manage')
-            <div class="flex items-center gap-2.5">
+            <div class="flex flex-wrap items-center gap-2.5">
+                <button wire:click="openIspModal" class="noc-btn-secondary">
+                    <i data-lucide="sliders-horizontal" class="w-3.5 h-3.5 text-sky-500"></i>
+                    <span>Edit ISP Capacity</span>
+                </button>
                 <button wire:click="openAssignModal" class="noc-btn-secondary">
                     <i data-lucide="code-2" class="w-3.5 h-3.5 text-indigo-500"></i>
                     <span>Preview &amp; Assign</span>
@@ -19,11 +23,35 @@
         @endcan
     </div>
 
-    {{-- KPI Summary --}}
+    {{-- Dynamic KPI Summary --}}
     <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <x-noc.stat-card label="ISP Download Ceiling" :value="config('netcontrol.isp.download_mbps', 300).' Mbps'" subtext="Recommended parent queue: 285 Mbps (95%)" icon="arrow-down-circle" accent="sky" badge="BASELINE" badgeStatus="info" />
-        <x-noc.stat-card label="ISP Upload Ceiling" :value="config('netcontrol.isp.upload_mbps') ? config('netcontrol.isp.upload_mbps').' Mbps' : 'Unmeasured'" subtext="Measure physical fiber upload before tightening UL queues" icon="arrow-up-circle" accent="emerald" :badge="config('netcontrol.isp.upload_mbps') ? 'MEASURED' : 'PENDING'" :badgeStatus="config('netcontrol.isp.upload_mbps') ? 'connected' : 'warning'" />
-        <x-noc.stat-card label="Active Queue Assignments" :value="$assignments->where('is_active', true)->count()" subtext="Non-overlapping IP validation & FastTrack guardrails" icon="layers" accent="violet" badge="VALIDATED" badgeStatus="connected" />
+        <x-noc.stat-card
+            :label="$currentIspName.' · Download Ceiling'"
+            :value="$currentIspDownloadMbps.' Mbps'"
+            :subtext="'Recommended parent queue: '.$recommendedParentDl.' Mbps ('.$currentParentRatio.'%)'"
+            icon="arrow-down-circle"
+            accent="sky"
+            badge="DYNAMIC"
+            badgeStatus="info"
+        />
+        <x-noc.stat-card
+            :label="$currentIspName.' · Upload Ceiling'"
+            :value="$currentIspUploadMbps ? $currentIspUploadMbps.' Mbps' : 'Unmeasured'"
+            :subtext="$recommendedParentUl ? 'Recommended parent queue: '.$recommendedParentUl.' Mbps ('.$currentParentRatio.'%)' : 'Click Edit ISP Capacity to configure measured upload'"
+            icon="arrow-up-circle"
+            accent="emerald"
+            :badge="$currentIspUploadMbps ? 'CONFIGURED' : 'UNMEASURED'"
+            :badgeStatus="$currentIspUploadMbps ? 'connected' : 'warning'"
+        />
+        <x-noc.stat-card
+            label="Active Queue Assignments"
+            :value="$assignments->where('is_active', true)->count()"
+            subtext="Non-overlapping IP validation & FastTrack guardrails"
+            icon="layers"
+            accent="violet"
+            badge="VALIDATED"
+            badgeStatus="connected"
+        />
     </div>
 
     {{-- Engineering Advisory --}}
@@ -304,6 +332,48 @@
                         Apply Configuration
                     </button>
                 </div>
+            </div>
+        </div>
+    @endif
+
+    {{-- Inline Edit ISP Capacity Modal --}}
+    @if ($showIspModal)
+        <div class="noc-modal-backdrop">
+            <div class="noc-card w-full max-w-md p-6 space-y-5">
+                <div class="flex items-center justify-between">
+                    <h3 class="text-sm font-bold text-slate-900 dark:text-white">Edit ISP Capacity &amp; Parent Queue Ratio</h3>
+                    <button wire:click="$set('showIspModal', false)" class="noc-icon-btn"><i data-lucide="x" class="w-4 h-4"></i></button>
+                </div>
+                <form wire:submit="saveIspCapacity" class="space-y-4">
+                    <div>
+                        <label class="block text-xs font-semibold mb-1.5">ISP Name</label>
+                        <input type="text" wire:model="ispName" class="noc-input" placeholder="e.g., Biznet, IndiHome, Indosat HiFi" required>
+                    </div>
+                    <div class="grid grid-cols-2 gap-3">
+                        <div>
+                            <label class="block text-xs font-semibold mb-1.5">Download Ceiling (Mbps)</label>
+                            <input type="number" step="0.1" min="1" wire:model.live="ispDownloadMbps" class="noc-input font-mono" required>
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold mb-1.5">Upload Ceiling (Mbps)</label>
+                            <input type="number" step="0.1" min="1" wire:model.live="ispUploadMbps" class="noc-input font-mono" placeholder="Unmeasured">
+                        </div>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold mb-1.5">Parent Queue Safety Ratio (%)</label>
+                        <input type="number" min="50" max="100" wire:model.live="parentQueueRatio" class="noc-input font-mono" required>
+                        <p class="text-[11px] font-mono text-sky-600 dark:text-sky-400 mt-1.5">
+                            Calculated Parent DL: {{ round(((float) $ispDownloadMbps) * ((int) $parentQueueRatio / 100), 1) }} Mbps
+                            @if ($ispUploadMbps !== '' && is_numeric($ispUploadMbps))
+                                · UL: {{ round(((float) $ispUploadMbps) * ((int) $parentQueueRatio / 100), 1) }} Mbps
+                            @endif
+                        </p>
+                    </div>
+                    <div class="flex justify-end gap-2 pt-2">
+                        <button type="button" wire:click="$set('showIspModal', false)" class="noc-btn-secondary">Cancel</button>
+                        <button type="submit" class="noc-btn-primary">Save Capacity</button>
+                    </div>
+                </form>
             </div>
         </div>
     @endif

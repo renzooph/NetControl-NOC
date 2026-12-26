@@ -23,6 +23,7 @@ class NetworkMonitoringService
         protected RouterProviderManager $providers,
         protected WireGuardStatusService $wireGuard,
         protected AlertEvaluationService $alerts,
+        protected \App\Services\Settings\NetworkSettingsService $settings,
     ) {}
 
     public function pollHeartbeat(Router $router): array
@@ -30,7 +31,7 @@ class NetworkMonitoringService
         $provider = $this->providers->forRouter($router);
         $status = $provider->getStatus($router);
         $now = now()->utc();
-        $failureThreshold = (int) config('netcontrol.alerts.failure_threshold', 3);
+        $failureThreshold = $this->settings->failureThreshold();
 
         if ($status->reachable) {
             $previousUptime = (int) $router->uptime_seconds;
@@ -156,7 +157,7 @@ class NetworkMonitoringService
                 'sampled_at' => now()->utc(),
             ]);
 
-            $cpuWarn = (float) config('netcontrol.alerts.cpu_warning_percent', 80);
+            $cpuWarn = (float) $this->settings->cpuWarningPercent();
             if ($dto->cpuLoadPercent >= $cpuWarn) {
                 $this->alerts->trigger(
                     'high_cpu_usage',
@@ -173,7 +174,7 @@ class NetworkMonitoringService
                 $this->alerts->resolve("high-cpu:router:{$router->id}", "CPU returned to {$dto->cpuLoadPercent}%.");
             }
 
-            $ramWarn = (float) config('netcontrol.alerts.ram_warning_percent', 85);
+            $ramWarn = (float) $this->settings->ramWarningPercent();
             if ($dto->memoryUsedPercent >= $ramWarn) {
                 $this->alerts->trigger(
                     'high_ram_usage',
@@ -200,9 +201,9 @@ class NetworkMonitoringService
     {
         $provider = $this->providers->forRouter($router);
         $now = now()->utc();
-        $configuredDownMbps = (float) \App\Models\SystemSetting::getValue('isp_download_mbps', config('netcontrol.isp.download_mbps', 300));
+        $configuredDownMbps = $this->settings->ispDownloadMbps();
         $ispDownBps = max(1_000_000, $configuredDownMbps * 1_000_000);
-        $bwWarnPct = (float) \App\Models\SystemSetting::getValue('bandwidth_threshold_percent', config('netcontrol.isp.bandwidth_threshold_percent', 85));
+        $bwWarnPct = (float) $this->settings->bandwidthThresholdPercent();
 
         try {
             $interfaces = $provider->getInterfaces($router);

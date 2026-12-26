@@ -9,11 +9,11 @@ use App\Models\LatencySample;
 use App\Models\NetworkDevice;
 use App\Models\NetworkEvent;
 use App\Models\NetworkInterface;
-use App\Models\Router;
 use App\Models\RouterMetric;
 use App\Models\TrafficSample;
 use App\Services\Monitoring\NetworkMonitoringService;
 use App\Services\RouterOS\RouterProviderManager;
+use App\Services\Settings\NetworkSettingsService;
 use App\Services\WireGuard\WireGuardStatusService;
 use App\Support\Formatters;
 use Livewire\Attributes\Layout;
@@ -36,44 +36,66 @@ class Overview extends Component
 
         $router = $providers->primaryRouter();
         if (! $router) {
-            $this->dispatch('noc-toast', message: 'No primary router configured.', type: 'warning');
+            $this->dispatch('noc-toast', message: 'No router configured yet.', type: 'warning');
 
             return;
         }
 
         $monitoring->runFullPollCycle($router);
-        $this->dispatch('noc-toast', message: 'Telemetry refreshed ('.($router->isMockMode() ? 'Simulated Data' : 'Live RouterOS').').', type: 'success');
+        $this->dispatch('noc-toast', message: 'Telemetry refreshed.', type: 'success');
     }
 
-    public function render(RouterProviderManager $providers, WireGuardStatusService $wireGuard)
-    {
+    public function render(
+        RouterProviderManager $providers,
+        WireGuardStatusService $wireGuard,
+        NetworkSettingsService $settings
+    ) {
         $router = $providers->primaryRouter();
-        $isSimulated = $router ? $router->isMockMode() : true;
+        $isSimulated = $settings->isSimulationMode();
+        $routerConnected = $providers->hasConnectedHardwareRouter($router);
+        $showEmptyState = ! $isSimulated && ! $routerConnected;
 
-        $wan = $router ? NetworkInterface::query()->where('router_id', $router->id)->where('role', 'wan')->first() : null;
-        $lan = $router ? NetworkInterface::query()->where('router_id', $router->id)->where('role', 'lan')->first() : null;
-        $latestMetric = $router ? RouterMetric::query()->where('router_id', $router->id)->latest('sampled_at')->first() : null;
-        $latestLatency = $router ? LatencySample::query()->where('router_id', $router->id)->latest('sampled_at')->first() : null;
+        if ($showEmptyState) {
+            return view('livewire.dashboard.overview', [
+                'router' => $router,
+                'isSimulated' => false,
+                'routerConnected' => false,
+                'showEmptyState' => true,
+                'ispName' => $settings->ispName(),
+                'ispDownloadMbps' => $settings->ispDownloadMbps(),
+                'ispUploadMbps' => $settings->ispUploadMbps(),
+            ]);
+        }
+
+        $wan = $router ? NetworkInterface::query()->where('router_id', $router->id)->where('role', 'wan')->when(! $isSimulated, fn ($q) => $q->where('is_simulated', false))->first() : null;
+        $lan = $router ? NetworkInterface::query()->where('router_id', $router->id)->where('role', 'lan')->when(! $isSimulated, fn ($q) => $q->where('is_simulated', false))->first() : null;
+        $latestMetric = $router ? RouterMetric::query()->where('router_id', $router->id)->when(! $isSimulated, fn ($q) => $q->where('is_simulated', false))->latest('sampled_at')->first() : null;
+        $latestLatency = $router ? LatencySample::query()->where('router_id', $router->id)->when(! $isSimulated, fn ($q) => $q->where('is_simulated', false))->latest('sampled_at')->first() : null;
         $vpnSummary = $wireGuard->summary($router);
 
-        $apDevice = NetworkDevice::query()->where('device_type', 'ap')->first();
-        $switchDevice = NetworkDevice::query()->where('device_type', 'switch')->first();
-        $ontDevice = NetworkDevice::query()->where('device_type', 'ont')->first();
+        $infraDevices = NetworkDevice::query()
+            ->when(! $isSimulated, fn ($q) => $q->where('is_simulated', false))
+            ->whereIn('device_type', ['ap', 'switch', 'ont'])
+            ->get();
 
-        $totalClients = Client::query()->count();
-        $onlineClients = Client::query()->whereHas('devices', fn ($q) => $q->where('is_online', true))->count();
+        $totalClients = Client::query()->when(! $isSimulated, fn ($q) => $q->where('is_simulated', false))->count();
+        $onlineClients = Client::query()->when(! $isSimulated, fn ($q) => $q->where('is_simulated', false))->whereHas('devices', fn ($q) => $q->where('is_online', true))->count();
         $offlineClients = max(0, $totalClients - $onlineClients);
-        $connectedDevices = ClientDevice::query()->where('is_online', true)->count();
-        $totalDevices = ClientDevice::query()->count();
-        $unknownDevices = ClientDevice::query()->where('is_known', false)->count();
+        $connectedDevices = ClientDevice::query()->when(! $isSimulated, fn ($q) => $q->where('is_simulated', false))->where('is_online', true)->count();
+        $totalDevices = ClientDevice::query()->when(! $isSimulated, fn ($q) => $q->where('is_simulated', false))->count();
+        $unknownDevices = ClientDevice::query()->when(! $isSimulated, fn ($q) => $q->where('is_simulated', false))->where('is_known', false)->count();
 
-        $ispDownloadMbps = (float) \App\Models\SystemSetting::getValue('isp_download_mbps', config('netcontrol.isp.download_mbps', 300));
+        $ispDownloadMbps = $settings->ispDownloadMbps();
+        $ispUploadMbps = $settings->ispUploadMbps();
         $ispDownloadBps = max(1_000_000, $ispDownloadMbps * 1_000_000);
         $utilization = $wan ? round(min(100, ($wan->rx_bps / $ispDownloadBps) * 100), 1) : 0.0;
+        $uploadUtilization = ($wan && $ispUploadMbps)
+            ? round(min(100, ($wan->tx_bps / ($ispUploadMbps * 1_000_000)) * 100), 1)
+            : null;
 
-        // Time-series charts (latest 20 samples chronological)
         $trafficHistory = TrafficSample::query()
             ->when($router, fn ($q) => $q->where('router_id', $router->id))
+            ->when(! $isSimulated, fn ($q) => $q->where('is_simulated', false))
             ->latest('sampled_at')
             ->limit(20)
             ->get()
@@ -82,6 +104,7 @@ class Overview extends Component
 
         $metricHistory = RouterMetric::query()
             ->when($router, fn ($q) => $q->where('router_id', $router->id))
+            ->when(! $isSimulated, fn ($q) => $q->where('is_simulated', false))
             ->latest('sampled_at')
             ->limit(20)
             ->get()
@@ -90,6 +113,7 @@ class Overview extends Component
 
         $latencyHistory = LatencySample::query()
             ->when($router, fn ($q) => $q->where('router_id', $router->id))
+            ->when(! $isSimulated, fn ($q) => $q->where('is_simulated', false))
             ->latest('sampled_at')
             ->limit(20)
             ->get()
@@ -117,18 +141,21 @@ class Overview extends Component
         ];
 
         $activeAlerts = Alert::query()
+            ->when(! $isSimulated, fn ($q) => $q->where('is_simulated', false))
             ->whereIn('status', ['active', 'acknowledged'])
             ->latest('triggered_at')
             ->limit(6)
             ->get();
 
         $recentEvents = NetworkEvent::query()
+            ->when(! $isSimulated, fn ($q) => $q->where('is_simulated', false))
             ->latest('occurred_at')
             ->limit(8)
             ->get();
 
         $topActiveDevices = ClientDevice::query()
             ->with('client')
+            ->when(! $isSimulated, fn ($q) => $q->where('is_simulated', false))
             ->where('is_online', true)
             ->orderByDesc('download_bps')
             ->limit(6)
@@ -137,15 +164,20 @@ class Overview extends Component
         return view('livewire.dashboard.overview', [
             'router' => $router,
             'isSimulated' => $isSimulated,
+            'routerConnected' => $routerConnected,
+            'showEmptyState' => false,
+            'ispName' => $settings->ispName(),
+            'ispDownloadMbps' => $ispDownloadMbps,
+            'ispUploadMbps' => $ispUploadMbps,
+            'bandwidthThreshold' => $settings->bandwidthThresholdPercent(),
             'wan' => $wan,
             'lan' => $lan,
             'latestMetric' => $latestMetric,
             'latestLatency' => $latestLatency,
             'vpnSummary' => $vpnSummary,
-            'ontDevice' => $ontDevice,
-            'apDevice' => $apDevice,
-            'switchDevice' => $switchDevice,
+            'infraDevices' => $infraDevices,
             'utilization' => $utilization,
+            'uploadUtilization' => $uploadUtilization,
             'totalClients' => $totalClients,
             'onlineClients' => $onlineClients,
             'offlineClients' => $offlineClients,

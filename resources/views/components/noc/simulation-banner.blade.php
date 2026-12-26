@@ -1,8 +1,9 @@
 @props(['router' => null])
 @php
-    $isMock = $router ? $router->isMockMode() : (config('netcontrol.driver', 'mock') === 'mock');
+    $settings = app(\App\Services\Settings\NetworkSettingsService::class);
+    $isMock = $settings->isSimulationMode();
     $isConnected = $router && ! $isMock && $router->status === 'connected';
-    $isOffline = $router && ! $isMock && ! $isConnected;
+    $isOffline = ! $isMock && ! $isConnected;
 @endphp
 
 <div class="relative" x-data="{ open: false }" @click.outside="open = false">
@@ -16,12 +17,10 @@
                 <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-400 opacity-75"></span>
                 <span class="relative inline-flex rounded-full h-2 w-2 bg-amber-500"></span>
             </span>
-            <span>Simulation Mode</span>
-            <span class="hidden sm:inline text-amber-600/70 dark:text-amber-400/70">·</span>
-            <span class="hidden sm:inline font-medium">Configure Router &rarr;</span>
+            <span>Demo / Simulation Mode</span>
+            <i data-lucide="chevron-down" class="w-3 h-3 opacity-70"></i>
         </button>
 
-        {{-- Compact Popover with Full Telemetry Honesty Details --}}
         <div
             x-show="open"
             x-transition
@@ -31,29 +30,39 @@
             <div class="flex items-center justify-between">
                 <span class="text-xs font-bold text-amber-700 dark:text-amber-300 flex items-center gap-1.5">
                     <i data-lucide="flask-conical" class="w-3.5 h-3.5"></i>
-                    Mock / Simulation Mode
+                    Demo / Simulation Mode
                 </span>
                 <span class="text-[10px] font-mono px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-700 dark:text-amber-300">MOCK</span>
             </div>
             <div class="space-y-1.5 text-[11px] font-mono text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-[#161F30] rounded-xl p-3 border border-slate-200/60 dark:border-white/[0.05]">
-                <div class="flex justify-between gap-2"><span class="text-slate-400">Router:</span><strong class="text-right">Not Connected (Hardware Pending)</strong></div>
-                <div class="flex justify-between gap-2"><span class="text-slate-400">Connection:</span><strong>Simulation / Offline</strong></div>
+                <div class="flex justify-between gap-2"><span class="text-slate-400">Router:</span><strong class="text-right">Not Connected (Demo)</strong></div>
                 <div class="flex justify-between gap-2"><span class="text-slate-400">Monitoring:</span><strong>Simulated Data</strong></div>
                 <div class="flex justify-between gap-2"><span class="text-slate-400">Remote Actions:</span><strong>Dry-Run Only</strong></div>
             </div>
-            <a href="{{ route('router.index') }}" class="noc-btn-primary w-full py-2 text-xs">
-                Configure MikroTik Connection &rarr;
-            </a>
+            <div class="flex flex-col gap-2">
+                @can('settings.manage')
+                    <form method="POST" action="{{ route('simulation.toggle') }}">
+                        @csrf
+                        <input type="hidden" name="enabled" value="0">
+                        <button type="submit" class="noc-btn-primary w-full py-2 text-xs">
+                            Switch to Production Mode (OFF)
+                        </button>
+                    </form>
+                @endcan
+                <a href="{{ route('router.index') }}" class="noc-btn-secondary w-full py-2 text-xs">
+                    Configure MikroTik Router &rarr;
+                </a>
+            </div>
         </div>
     @elseif ($isOffline)
         <a
             href="{{ route('router.index') }}"
-            class="inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-[11px] font-semibold bg-rose-500/10 hover:bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-500/25 transition"
+            class="inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-[11px] font-semibold bg-slate-500/10 hover:bg-indigo-500/10 text-slate-700 dark:text-slate-300 hover:text-indigo-600 dark:hover:text-indigo-400 border border-slate-300/60 dark:border-white/[0.09] transition"
         >
-            <span class="h-2 w-2 rounded-full bg-rose-500"></span>
-            <span>Router Unreachable</span>
-            <span class="hidden sm:inline text-rose-500/70">·</span>
-            <span class="hidden sm:inline">Inspect &rarr;</span>
+            <span class="h-2 w-2 rounded-full bg-slate-400"></span>
+            <span>No Router Connected</span>
+            <span class="hidden sm:inline opacity-50">·</span>
+            <span class="hidden sm:inline font-semibold text-indigo-600 dark:text-indigo-400">Configure &rarr;</span>
         </a>
     @else
         <a
@@ -65,7 +74,7 @@
                 <span class="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
             </span>
             <span>MikroTik Live</span>
-            <span class="hidden sm:inline font-mono text-[10px] opacity-80">· {{ $router?->vpn_ip }}</span>
+            <span class="hidden sm:inline font-mono text-[10px] opacity-80">· {{ $router?->vpn_ip ?: $router?->host }}</span>
         </a>
     @endif
 </div>

@@ -187,40 +187,96 @@
             </div>
         </div>
     @elseif ($activeTab === 'config')
-        <div class="noc-card p-6 max-w-3xl space-y-5">
-            <div>
-                <h3 class="text-sm font-bold text-slate-900 dark:text-white">MikroTik RouterOS REST API Connection (WireGuard VPN Only)</h3>
-                <p class="text-xs text-slate-500 mt-1">Switching between <code class="font-mono text-indigo-600 dark:text-indigo-400">mock</code> and <code class="font-mono text-indigo-600 dark:text-indigo-400">mikrotik</code> requires zero code changes. Separate read-only and control accounts are encrypted at rest. Saving never modifies router configuration.</p>
+        <div class="noc-card p-6 max-w-4xl space-y-5">
+            <div class="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                    <h3 class="text-sm font-bold text-slate-900 dark:text-white">MikroTik Connection Setup &amp; Auto-Detect Wizard</h3>
+                    <p class="text-xs text-slate-500 mt-1">Configure RouterOS v7 REST API credentials (encrypted at rest), then run <strong>Test Connection &amp; Auto-Detect</strong> to pull RouterOS version, board model, uptime, and available WAN/LAN interfaces.</p>
+                </div>
+                <button type="button" wire:click="testAndAutoDetect" wire:loading.attr="disabled" class="noc-btn-primary shrink-0">
+                    <i data-lucide="radar" class="w-4 h-4"></i>
+                    <span>Test Connection &amp; Auto-Detect</span>
+                </button>
             </div>
+
+            {{-- Auto-Detected Hardware & Interface Mapper --}}
+            @if ($detectedHardware)
+                <div class="rounded-2xl border border-emerald-500/30 bg-emerald-500/[0.05] p-4 space-y-3">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <div class="text-xs font-bold text-emerald-700 dark:text-emerald-300 flex items-center gap-2">
+                            <i data-lucide="check-circle-2" class="w-4 h-4"></i>
+                            <span>Detected Hardware: {{ $detectedHardware['board_name'] ?: $detectedHardware['identity'] }}</span>
+                        </div>
+                        <span class="text-[11px] font-mono text-slate-500">
+                            RouterOS {{ $detectedHardware['ros_version'] ?? 'unknown' }} · Uptime {{ Formatters::uptime($detectedHardware['uptime_seconds'] ?? 0) }}
+                        </span>
+                    </div>
+
+                    @if (! empty($detectedInterfaces))
+                        <div class="space-y-2">
+                            <div class="text-[11px] font-semibold text-slate-600 dark:text-slate-300">Available Interfaces — One-Click WAN / LAN Mapping:</div>
+                            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+                                @foreach ($detectedInterfaces as $dif)
+                                    <div class="rounded-xl bg-white dark:bg-[#111827] border border-slate-200/70 dark:border-white/[0.06] px-3 py-2 flex items-center justify-between gap-2">
+                                        <div class="min-w-0">
+                                            <div class="text-xs font-mono font-bold text-slate-900 dark:text-white truncate">{{ $dif['name'] }}</div>
+                                            <div class="text-[10px] font-mono text-slate-400">{{ $dif['type'] }} · {{ strtoupper($dif['status']) }}</div>
+                                        </div>
+                                        <div class="flex items-center gap-1 shrink-0">
+                                            <button type="button" wire:click="mapDetectedInterface('wan', '{{ $dif['name'] }}')" class="px-2 py-1 rounded-lg text-[10px] font-mono font-semibold {{ $wanInterface === $dif['name'] ? 'bg-sky-600 text-white' : 'bg-sky-500/10 text-sky-600 dark:text-sky-400 hover:bg-sky-500/20' }} cursor-pointer">WAN</button>
+                                            <button type="button" wire:click="mapDetectedInterface('lan', '{{ $dif['name'] }}')" class="px-2 py-1 rounded-lg text-[10px] font-mono font-semibold {{ $lanInterface === $dif['name'] ? 'bg-emerald-600 text-white' : 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/20' }} cursor-pointer">LAN</button>
+                                        </div>
+                                    </div>
+                                @endforeach
+                            </div>
+                        </div>
+                    @endif
+                </div>
+            @endif
+
             <form wire:submit="saveConnectionConfig" class="space-y-4">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                    <div>
+                        <label class="block text-xs font-semibold mb-1.5">Router Display Name</label>
+                        <input type="text" wire:model="routerName" class="noc-input" required>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold mb-1.5">Router Model / Board Name</label>
+                        <input type="text" wire:model="routerModel" class="noc-input font-mono" placeholder="Auto-populated on detect (e.g., RB750Gr3)">
+                    </div>
+                </div>
                 <div class="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
                     <div>
                         <label class="block text-xs font-semibold mb-1.5">Provider Driver</label>
                         <select wire:model="driver" class="noc-input font-mono">
-                            <option value="mock">mock (Simulation Mode)</option>
                             <option value="mikrotik">mikrotik (RouterOS REST API)</option>
+                            <option value="mock">mock (Demo / Simulation Mode)</option>
                         </select>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold mb-1.5">WAN Interface Name</label>
+                        <input type="text" wire:model="wanInterface" class="noc-input font-mono" placeholder="e.g., ether1 or pppoe-out1" required>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold mb-1.5">LAN Interface Name</label>
+                        <input type="text" wire:model="lanInterface" class="noc-input font-mono" placeholder="e.g., bridge or bridge-lan" required>
+                    </div>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-4 gap-3.5">
+                    <div>
+                        <label class="block text-xs font-semibold mb-1.5">REST API Host</label>
+                        <input type="text" wire:model="host" class="noc-input font-mono" required>
                     </div>
                     <div>
                         <label class="block text-xs font-semibold mb-1.5">VPN IP (WireGuard)</label>
                         <input type="text" wire:model="vpnIp" class="noc-input font-mono" required>
                     </div>
                     <div>
-                        <label class="block text-xs font-semibold mb-1.5">LAN Gateway IP</label>
-                        <input type="text" wire:model="lanIp" class="noc-input font-mono" required>
-                    </div>
-                </div>
-                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
-                    <div>
-                        <label class="block text-xs font-semibold mb-1.5">REST API Host</label>
-                        <input type="text" wire:model="host" class="noc-input font-mono" required>
-                    </div>
-                    <div>
-                        <label class="block text-xs font-semibold mb-1.5">REST API Port</label>
+                        <label class="block text-xs font-semibold mb-1.5">REST Port</label>
                         <input type="number" wire:model="restPort" class="noc-input font-mono" required>
                     </div>
                     <div>
-                        <label class="block text-xs font-semibold mb-1.5">Timeout (seconds)</label>
+                        <label class="block text-xs font-semibold mb-1.5">Timeout (s)</label>
                         <input type="number" wire:model="timeoutSeconds" min="2" max="60" class="noc-input font-mono" required>
                     </div>
                 </div>
@@ -251,9 +307,9 @@
                     </label>
                 </div>
                 @can('router.configure')
-                    <div class="flex items-center gap-2.5 pt-2">
+                    <div class="flex flex-wrap items-center gap-2.5 pt-2">
                         <button type="submit" class="noc-btn-primary">Save Connection Settings</button>
-                        <button type="button" wire:click="testConnection" class="noc-btn-secondary">Test Connection</button>
+                        <button type="button" wire:click="testAndAutoDetect" class="noc-btn-secondary">Test Connection &amp; Auto-Detect</button>
                     </div>
                 @else
                     <div class="text-xs text-amber-600 dark:text-amber-400">Only Super Admin can modify router connection credentials.</div>

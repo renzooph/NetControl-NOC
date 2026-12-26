@@ -21,7 +21,15 @@ use Livewire\Component;
 #[Title('Router Management')]
 class RouterManagement extends Component
 {
-    // Connection configuration form (Section 13)
+    // Connection configuration form (Section 13 + Auto-Detect Wizard)
+    public string $routerName = 'Primary Router';
+
+    public string $routerModel = '';
+
+    public string $wanInterface = 'ether1';
+
+    public string $lanInterface = 'bridge';
+
     public string $driver = 'mock';
 
     public string $host = '10.70.0.2';
@@ -48,15 +56,24 @@ class RouterManagement extends Component
 
     public ?array $testResult = null;
 
+    /** @var array<int, array<string, mixed>> */
+    public array $detectedInterfaces = [];
+
+    public ?array $detectedHardware = null;
+
     public bool $showRebootModal = false;
 
     public string $activeTab = 'overview'; // overview | interfaces | leases | connections | queues | config
 
-    public function mount(RouterProviderManager $providers): void
+    public function mount(RouterProviderManager $providers, \App\Services\Settings\NetworkSettingsService $settings): void
     {
         $router = $providers->primaryRouter();
         if ($router) {
-            $this->driver = $router->driver;
+            $this->routerName = $router->name;
+            $this->routerModel = (string) $router->model;
+            $this->wanInterface = $router->wan_interface ?: 'ether1';
+            $this->lanInterface = $router->lan_interface ?: 'bridge';
+            $this->driver = $settings->isSimulationMode() ? 'mock' : 'mikrotik';
             $this->host = $router->host;
             $this->vpnIp = $router->vpn_ip;
             $this->lanIp = $router->lan_ip;
@@ -69,7 +86,78 @@ class RouterManagement extends Component
         }
     }
 
-    public function saveConnectionConfig(RouterProviderManager $providers, AuditLogger $audit): void
+    public function mapDetectedInterface(string $role, string $interfaceName): void
+    {
+        if ($role === 'wan') {
+            $this->wanInterface = $interfaceName;
+        } elseif ($role === 'lan') {
+            $this->lanInterface = $interfaceName;
+        }
+
+        $this->dispatch('noc-toast', message: strtoupper($role)." interface mapped to [{$interfaceName}]. Save settings to apply.", type: 'info');
+    }
+
+    public function testAndAutoDetect(RouterProviderManager $providers, AuditLogger $audit): void
+    {
+        abort_unless(auth()->user()?->hasPermission('router.view'), 403);
+        $router = $providers->primaryRouter();
+        if (! $router) {
+            return;
+        }
+
+        // Build an unsaved clone with the currently typed form fields so user can test before persisting
+        $probeRouter = $router->replicate();
+        $probeRouter->id = $router->id;
+        $probeRouter->fill([
+            'driver' => $this->driver,
+            'host' => $this->host,
+            'vpn_ip' => $this->vpnIp ?: $this->host,
+            'rest_port' => $this->restPort,
+            'use_https' => $this->useHttps,
+            'verify_ssl' => $this->verifySsl,
+            'timeout_seconds' => $this->timeoutSeconds,
+            'monitor_username' => $this->monitorUsername,
+        ]);
+        if ($this->monitorPassword !== '') {
+            $probeRouter->setMonitorPassword($this->monitorPassword);
+        }
+
+        $provider = $this->driver === 'mikrotik'
+            ? app(\App\Services\RouterOS\MikroTikRouterProvider::class)
+            : app(\App\Services\RouterOS\MockRouterProvider::class);
+
+        $res = $provider->testConnection($probeRouter);
+        $this->testResult = $res->toArray();
+        $this->detectedInterfaces = [];
+        $this->detectedHardware = null;
+
+        if ($res->success) {
+            $status = $provider->getStatus($probeRouter);
+            $this->detectedHardware = [
+                'identity' => $status->identity,
+                'ros_version' => $status->rosVersion,
+                'board_name' => $status->boardName,
+                'architecture' => $status->architecture,
+                'uptime_seconds' => $status->uptimeSeconds,
+                'is_simulated' => $status->isSimulated,
+            ];
+
+            if ($status->boardName) {
+                $this->routerModel = $status->boardName;
+            }
+
+            try {
+                $this->detectedInterfaces = $provider->getInterfaces($probeRouter);
+            } catch (\Throwable) {
+                $this->detectedInterfaces = [];
+            }
+        }
+
+        $audit->log('router.auto_detect', 'router', "Ran Connection Test & Auto-Detect ({$res->driver}): {$res->status}.", $router);
+        $this->dispatch('noc-toast', message: $res->message, type: $res->success ? 'success' : 'error');
+    }
+
+    public function saveConnectionConfig(RouterProviderManager $providers, \App\Services\Settings\NetworkSettingsService $settings, AuditLogger $audit): void
     {
         abort_unless(auth()->user()?->hasPermission('router.configure'), 403);
         $router = $providers->primaryRouter();
@@ -78,6 +166,10 @@ class RouterManagement extends Component
         }
 
         $data = $this->validate([
+            'routerName' => ['required', 'string', 'max:120'],
+            'routerModel' => ['nullable', 'string', 'max:120'],
+            'wanInterface' => ['required', 'string', 'max:64'],
+            'lanInterface' => ['required', 'string', 'max:64'],
             'driver' => ['required', 'in:mock,mikrotik'],
             'host' => ['required', 'string', 'max:255'],
             'vpnIp' => ['required', 'ip'],
@@ -92,9 +184,13 @@ class RouterManagement extends Component
             'controlPassword' => ['nullable', 'string', 'max:255'],
         ]);
 
-        $old = $router->only(['driver', 'host', 'vpn_ip', 'rest_port', 'use_https', 'monitor_username', 'control_username']);
+        $old = $router->only(['name', 'model', 'driver', 'host', 'vpn_ip', 'rest_port', 'wan_interface', 'lan_interface', 'use_https', 'monitor_username', 'control_username']);
 
         $router->fill([
+            'name' => $data['routerName'],
+            'model' => $data['routerModel'] ?: $router->model,
+            'wan_interface' => $data['wanInterface'],
+            'lan_interface' => $data['lanInterface'],
             'driver' => $data['driver'],
             'host' => $data['host'],
             'vpn_ip' => $data['vpnIp'],
@@ -117,6 +213,7 @@ class RouterManagement extends Component
         }
 
         $router->save();
+        $settings->setSimulationMode($data['driver'] === 'mock', auth()->id());
         $this->monitorPassword = '';
         $this->controlPassword = '';
 
@@ -124,16 +221,16 @@ class RouterManagement extends Component
             'router_id' => $router->id,
             'user_id' => auth()->id(),
             'change_type' => 'router_connection_updated',
-            'summary' => "Updated router connection settings (driver={$router->driver}, vpn_ip={$router->vpn_ip}:{$router->rest_port}).",
+            'summary' => "Updated router connection settings ({$router->name}, driver={$router->driver}, wan={$router->wan_interface}, lan={$router->lan_interface}).",
             'before_state' => $old,
-            'after_state' => $router->only(['driver', 'host', 'vpn_ip', 'rest_port', 'use_https', 'monitor_username', 'control_username']),
+            'after_state' => $router->only(['name', 'model', 'driver', 'host', 'vpn_ip', 'rest_port', 'wan_interface', 'lan_interface']),
             'applied_via' => 'dashboard',
             'status' => 'applied',
             'applied_at' => now()->utc(),
         ]);
 
-        $audit->log('router.config_updated', 'router', "Updated router connection config (driver={$router->driver}).", $router, $old, ['driver' => $router->driver, 'vpn_ip' => $router->vpn_ip]);
-        $this->dispatch('noc-toast', message: 'Router connection settings saved securely (credentials encrypted). No router config was modified.', type: 'success');
+        $audit->log('router.config_updated', 'router', "Updated router connection config ({$router->name}, driver={$router->driver}).", $router, $old, ['driver' => $router->driver, 'vpn_ip' => $router->vpn_ip]);
+        $this->dispatch('noc-toast', message: 'Router connection settings saved securely (credentials encrypted).', type: 'success');
     }
 
     public function testConnection(RouterProviderManager $providers, AuditLogger $audit): void

@@ -1,10 +1,22 @@
 @php use App\Support\Formatters; @endphp
-<div class="space-y-6" wire:poll.15s>
+<div class="space-y-6" @if(! $showEmptyState) wire:poll.15s @endif>
+    @if ($showEmptyState)
+        <div class="noc-card p-12 text-center max-w-xl mx-auto mt-8 space-y-4">
+            <div class="mx-auto h-14 w-14 rounded-2xl bg-sky-500/12 text-sky-600 dark:text-sky-400 flex items-center justify-center">
+                <i data-lucide="activity" class="w-7 h-7"></i>
+            </div>
+            <h2 class="text-lg font-extrabold text-slate-900 dark:text-white">No Router Connected</h2>
+            <p class="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">Connect your MikroTik router to monitor live WAN/LAN interface throughput and per-device traffic.</p>
+            <div class="pt-1">
+                <a href="{{ route('router.index') }}" class="noc-btn-primary">Configure MikroTik Router &rarr;</a>
+            </div>
+        </div>
+    @else
     <div class="flex flex-wrap items-center justify-between gap-4">
         <div>
             <div class="flex items-center gap-2.5">
                 <h2 class="text-xl font-extrabold tracking-tight text-slate-900 dark:text-white">Live Traffic Monitor</h2>
-                <x-noc.status-badge :status="$router?->isMockMode() ? 'simulated' : 'connected'" :label="$router?->isMockMode() ? 'SIMULATED STREAM' : 'LIVE STREAM'" :pulse="true" />
+                <x-noc.status-badge :status="$isSimulated ? 'simulated' : 'connected'" :label="$isSimulated ? 'SIMULATED STREAM' : 'LIVE STREAM'" :pulse="true" />
             </div>
             <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">Real-time WAN/LAN throughput rates (Mbps) cleanly separated from cumulative volume (GB).</p>
         </div>
@@ -105,4 +117,5 @@
             </div>
         </div>
     </div>
+    @endif
 </div>

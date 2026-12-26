@@ -9,6 +9,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Password;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rules\Password as PasswordRule;
 use Illuminate\View\View;
@@ -26,15 +27,27 @@ class PasswordResetController extends Controller
     {
         $request->validate(['email' => ['required', 'email']]);
 
-        $status = Password::sendResetLink($request->only('email'));
+        $email = Str::lower((string) $request->input('email'));
+        $pairKey = "pwreset:{$email}|".$request->ip();
+        $ipKey = 'pwreset:ip:'.$request->ip();
+
+        if (RateLimiter::tooManyAttempts($pairKey, 3) || RateLimiter::tooManyAttempts($ipKey, 10)) {
+            return back()->withErrors(['email' => 'Too many password reset requests. Please try again later.']);
+        }
+
+        RateLimiter::hit($pairKey, 900);
+        RateLimiter::hit($ipKey, 900);
+
+        Password::sendResetLink(['email' => $email]);
 
         $this->auditLogger->log(
             'auth.password_reset_requested',
             'auth',
-            "Password reset requested for {$request->string('email')}."
+            "Password reset requested for {$email}."
         );
 
-        return back()->with('status', __($status));
+        // Generic response prevents email enumeration
+        return back()->with('status', 'If that email address matches an active account, a password reset link has been sent.');
     }
 
     public function showResetForm(Request $request, string $token): View
@@ -50,7 +63,7 @@ class PasswordResetController extends Controller
         $request->validate([
             'token' => ['required'],
             'email' => ['required', 'email'],
-            'password' => ['required', 'confirmed', PasswordRule::min(10)->mixedCase()->numbers()],
+            'password' => ['required', 'confirmed', PasswordRule::min(12)->mixedCase()->numbers()],
         ]);
 
         $status = Password::reset(

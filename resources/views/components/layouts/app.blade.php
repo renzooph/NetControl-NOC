@@ -161,17 +161,20 @@
             {{-- Bottom User Profile Card --}}
             <div class="p-3.5 border-t border-slate-200/60 dark:border-white/[0.06]">
                 <div class="p-2.5 rounded-xl bg-slate-50/90 dark:bg-[#161F30]/90 border border-slate-200/70 dark:border-white/[0.06] flex items-center justify-between gap-2.5">
-                    <div class="flex items-center gap-2.5 min-w-0">
+                    <a href="{{ route('profile.security') }}" title="Profile, 2FA & Active Sessions" class="flex items-center gap-2.5 min-w-0 group">
                         <div class="h-9 w-9 rounded-xl bg-gradient-to-br from-indigo-500 via-violet-500 to-sky-500 text-white text-xs font-bold flex items-center justify-center shrink-0 shadow-xs">
                             {{ $initials }}
                         </div>
                         <div class="min-w-0">
-                            <div class="text-xs font-bold text-slate-900 dark:text-white truncate">{{ $user?->name }}</div>
-                            <span class="inline-flex items-center text-[10px] font-medium text-indigo-600 dark:text-indigo-400 truncate">
+                            <div class="text-xs font-bold text-slate-900 dark:text-white group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition truncate">{{ $user?->name }}</div>
+                            <span class="inline-flex items-center gap-1 text-[10px] font-medium text-indigo-600 dark:text-indigo-400 truncate">
                                 {{ $user?->primaryRoleName() }}
+                                @if ($user?->hasTwoFactorEnabled())
+                                    <i data-lucide="shield-check" class="w-3 h-3 text-emerald-500 shrink-0"></i>
+                                @endif
                             </span>
                         </div>
-                    </div>
+                    </a>
                     <div class="flex items-center gap-1 shrink-0">
                         <button
                             type="button"

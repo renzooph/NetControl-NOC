@@ -122,8 +122,7 @@ class AuthAndRbacTest extends TestCase
         $this->actingAs($superAdmin)
             ->get('/')
             ->assertOk()
-            ->assertSee('Mock / Simulation Mode')
-            ->assertSee('Not Connected (Hardware Pending)')
+            ->assertSee('Demo / Simulation Mode')
             ->assertSee('Simulated Data');
     }
 }

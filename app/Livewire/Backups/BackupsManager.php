@@ -17,6 +17,20 @@ class BackupsManager extends Component
 
     public ?int $confirmRestoreBackupId = null;
 
+    public ?int $previewBackupId = null;
+
+    public ?string $previewContent = null;
+
+    public function inspectBackup(int $backupId): void
+    {
+        abort_unless(auth()->user()?->hasPermission('backups.view'), 403);
+        $backup = RouterBackup::query()->findOrFail($backupId);
+        $this->previewBackupId = $backup->id;
+        $this->previewContent = \Illuminate\Support\Facades\Storage::disk('local')->exists($backup->storage_path)
+            ? \Illuminate\Support\Facades\Storage::disk('local')->get($backup->storage_path)
+            : 'Snapshot file is not stored on local disk (metadata record only).';
+    }
+
     public function createManualBackup(RouterProviderManager $providers, RouterBackupService $backupService): void
     {
         abort_unless(auth()->user()?->hasPermission('backups.create'), 403);
@@ -53,6 +67,7 @@ class BackupsManager extends Component
             'router' => $providers->primaryRouter(),
             'backups' => RouterBackup::query()->with(['creator', 'router'])->latest('backed_up_at')->get(),
             'restoreTarget' => $this->confirmRestoreBackupId ? RouterBackup::query()->find($this->confirmRestoreBackupId) : null,
+            'previewBackup' => $this->previewBackupId ? RouterBackup::query()->find($this->previewBackupId) : null,
         ]);
     }
 }

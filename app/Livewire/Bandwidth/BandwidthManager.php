@@ -62,6 +62,51 @@ class BandwidthManager extends Component
 
     public ?array $previewResult = null;
 
+    // Inline ISP Capacity editor modal
+    public bool $showIspModal = false;
+
+    public string $ispName = '';
+
+    public float $ispDownloadMbps = 100;
+
+    public string $ispUploadMbps = '';
+
+    public int $parentQueueRatio = 95;
+
+    public function openIspModal(\App\Services\Settings\NetworkSettingsService $settings): void
+    {
+        abort_unless(auth()->user()?->hasPermission('bandwidth.manage'), 403);
+        $this->ispName = $settings->ispName();
+        $this->ispDownloadMbps = $settings->ispDownloadMbps();
+        $this->ispUploadMbps = $settings->ispUploadMbps() !== null ? (string) $settings->ispUploadMbps() : '';
+        $this->parentQueueRatio = $settings->parentQueueRatioPercent();
+        $this->showIspModal = true;
+    }
+
+    public function saveIspCapacity(\App\Services\Settings\NetworkSettingsService $settings, AuditLogger $audit): void
+    {
+        abort_unless(auth()->user()?->hasPermission('bandwidth.manage'), 403);
+        $data = $this->validate([
+            'ispName' => ['required', 'string', 'max:100'],
+            'ispDownloadMbps' => ['required', 'numeric', 'min:1', 'max:100000'],
+            'ispUploadMbps' => ['nullable', 'numeric', 'min:1', 'max:100000'],
+            'parentQueueRatio' => ['required', 'integer', 'min:50', 'max:100'],
+        ]);
+
+        $upload = ($data['ispUploadMbps'] !== null && $data['ispUploadMbps'] !== '') ? (float) $data['ispUploadMbps'] : null;
+        $settings->updateIspCapacity(
+            $data['ispName'],
+            (float) $data['ispDownloadMbps'],
+            $upload,
+            (int) $data['parentQueueRatio'],
+            auth()->id()
+        );
+
+        $audit->log('bandwidth.isp_capacity_updated', 'bandwidth', "Updated ISP capacity ({$data['ispName']}: {$data['ispDownloadMbps']}M DL / ".($upload ? "{$upload}M UL" : 'Unmeasured').", parent ratio {$data['parentQueueRatio']}%).");
+        $this->showIspModal = false;
+        $this->dispatch('noc-toast', message: 'ISP capacity & parent queue ceiling updated.', type: 'success');
+    }
+
     public function openCreatePolicy(): void
     {
         abort_unless(auth()->user()?->hasPermission('bandwidth.manage'), 403);
@@ -267,7 +312,7 @@ class BandwidthManager extends Component
         $this->dispatch('noc-toast', message: "Removed queue assignment [{$queueName}].", type: 'warning');
     }
 
-    public function render()
+    public function render(\App\Services\Settings\NetworkSettingsService $settings)
     {
         return view('livewire.bandwidth.bandwidth-manager', [
             'policies' => BandwidthPolicy::query()->withCount('assignments')->orderBy('scope')->orderBy('priority')->get(),
@@ -275,6 +320,12 @@ class BandwidthManager extends Component
             'clients' => Client::query()->withCount('devices')->orderBy('name')->get(),
             'devices' => ClientDevice::query()->with('client')->whereNotNull('ip_address')->orderBy('name')->get(),
             'selectedPolicy' => $this->assignPolicyId ? BandwidthPolicy::query()->find($this->assignPolicyId) : null,
+            'currentIspName' => $settings->ispName(),
+            'currentIspDownloadMbps' => $settings->ispDownloadMbps(),
+            'currentIspUploadMbps' => $settings->ispUploadMbps(),
+            'currentParentRatio' => $settings->parentQueueRatioPercent(),
+            'recommendedParentDl' => $settings->recommendedParentDownloadMbps(),
+            'recommendedParentUl' => $settings->recommendedParentUploadMbps(),
         ]);
     }
 }

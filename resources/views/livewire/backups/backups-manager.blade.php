@@ -49,6 +49,9 @@
                             <td class="noc-table-td num-mono text-[11px] text-slate-500 whitespace-nowrap">{{ Formatters::jakartaTime($b->backed_up_at, 'd M Y H:i') }}</td>
                             <td class="noc-table-td text-right whitespace-nowrap">
                                 <div class="inline-flex items-center gap-1">
+                                    <button wire:click="inspectBackup({{ $b->id }})" title="Preview Snapshot" class="noc-icon-btn">
+                                        <i data-lucide="eye" class="w-3.5 h-3.5"></i>
+                                    </button>
                                     @if (\Illuminate\Support\Facades\Storage::disk('local')->exists($b->storage_path))
                                         <a href="{{ route('backups.download', $b) }}" title="Download Sanitized Backup" class="noc-icon-btn">
                                             <i data-lucide="download" class="w-3.5 h-3.5"></i>
@@ -87,6 +90,30 @@
                 <div class="flex justify-end gap-2 pt-2">
                     <button wire:click="$set('confirmRestoreBackupId', null)" class="noc-btn-secondary">Cancel</button>
                     <button wire:click="confirmRestore" class="noc-btn-danger">Confirm Restore</button>
+                </div>
+            </div>
+        </div>
+    @endif
+
+    {{-- Snapshot Content Preview Modal --}}
+    @if ($previewBackup)
+        <div class="noc-modal-backdrop">
+            <div class="noc-card w-full max-w-3xl p-6 space-y-4">
+                <div class="flex items-center justify-between gap-2">
+                    <div>
+                        <h3 class="text-sm font-bold text-slate-900 dark:text-white">{{ $previewBackup->filename }}</h3>
+                        <p class="text-[11px] num-mono text-slate-500 mt-0.5">
+                            {{ Formatters::bytes($previewBackup->size_bytes) }} · {{ Formatters::jakartaTime($previewBackup->backed_up_at) }} · SHA-256: {{ substr((string) $previewBackup->checksum_sha256, 0, 24) }}&hellip;
+                        </p>
+                    </div>
+                    <button wire:click="$set('previewBackupId', null)" class="noc-icon-btn"><i data-lucide="x" class="w-4 h-4"></i></button>
+                </div>
+                <pre class="p-4 rounded-xl bg-[#0B101B] text-emerald-300 border border-white/[0.08] font-mono text-[11px] overflow-auto max-h-96">{{ $previewContent }}</pre>
+                <div class="flex justify-end gap-2">
+                    @if (\Illuminate\Support\Facades\Storage::disk('local')->exists($previewBackup->storage_path))
+                        <a href="{{ route('backups.download', $previewBackup) }}" class="noc-btn-primary">Download File</a>
+                    @endif
+                    <button wire:click="$set('previewBackupId', null)" class="noc-btn-secondary">Close</button>
                 </div>
             </div>
         </div>

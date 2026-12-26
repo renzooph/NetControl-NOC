@@ -3,7 +3,9 @@
 use App\Http\Controllers\Api\PrometheusController;
 use App\Http\Controllers\Auth\AuthController;
 use App\Http\Controllers\Auth\PasswordResetController;
+use App\Http\Controllers\Auth\TwoFactorController;
 use App\Http\Controllers\BackupDownloadController;
+use App\Http\Controllers\SimulationModeController;
 use App\Livewire\Backups\BackupsManager;
 use App\Livewire\Bandwidth\BandwidthManager;
 use App\Livewire\Dashboard\Overview;
@@ -17,6 +19,7 @@ use App\Livewire\Network\TopologyView;
 use App\Livewire\Router\RemoteActionsHistory;
 use App\Livewire\Router\RouterManagement;
 use App\Livewire\System\AuditLogsView;
+use App\Livewire\System\ProfileSecurity;
 use App\Livewire\System\SettingsManager;
 use App\Livewire\System\UsersManager;
 use Illuminate\Support\Facades\Route;
@@ -29,8 +32,11 @@ Route::middleware('guest')->group(function () {
     Route::get('/login', [AuthController::class, 'showLogin'])->name('login');
     Route::post('/login', [AuthController::class, 'login'])->name('login.store');
 
+    Route::get('/two-factor-challenge', [TwoFactorController::class, 'showChallenge'])->name('two-factor.challenge');
+    Route::post('/two-factor-challenge', [TwoFactorController::class, 'verify'])->name('two-factor.verify');
+
     Route::get('/forgot-password', [PasswordResetController::class, 'showForgotForm'])->name('password.request');
-    Route::post('/forgot-password', [PasswordResetController::class, 'sendResetLink'])->middleware('throttle:5,1')->name('password.email');
+    Route::post('/forgot-password', [PasswordResetController::class, 'sendResetLink'])->name('password.email');
     Route::get('/reset-password/{token}', [PasswordResetController::class, 'showResetForm'])->name('password.reset');
     Route::post('/reset-password', [PasswordResetController::class, 'reset'])->middleware('throttle:5,1')->name('password.update');
 });
@@ -39,11 +45,17 @@ Route::post('/logout', [AuthController::class, 'logout'])
     ->middleware('auth')
     ->name('logout');
 
-// Authenticated NOC Application Routes (RBAC Protected)
-Route::middleware(['auth', 'active'])->group(function () {
+// Authenticated NOC Application Routes (RBAC + Active + Idle Session Timeout Protected)
+Route::middleware(['auth', 'active', 'idle.timeout'])->group(function () {
     Route::get('/', Overview::class)
         ->middleware('permission:dashboard.view')
         ->name('dashboard');
+
+    Route::get('/profile', ProfileSecurity::class)->name('profile.security');
+
+    Route::post('/system/simulation-mode', [SimulationModeController::class, 'toggle'])
+        ->middleware('permission:settings.manage')
+        ->name('simulation.toggle');
 
     // NETWORK
     Route::get('/clients', ClientsManager::class)

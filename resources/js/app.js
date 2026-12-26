@@ -1,8 +1,18 @@
 import './bootstrap';
 import Chart from 'chart.js/auto';
 import { createIcons, icons } from 'lucide';
+import QRCode from 'qrcode';
 
 window.Chart = Chart;
+
+window.renderQrCanvas = (canvas, text) => {
+    if (!canvas || !text) return;
+    QRCode.toCanvas(canvas, text, {
+        width: 156,
+        margin: 1,
+        color: { dark: '#0F172A', light: '#FFFFFF' },
+    }).catch(() => {});
+};
 
 window.renderLucideIcons = () => {
     try {
