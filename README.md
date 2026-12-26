@@ -11,7 +11,7 @@
 Works immediately on a raw VPS IP over HTTP (`http://<VPS_IP>`) with zero manual Nginx/TLS friction, or optionally with a custom domain over HTTPS:
 
 ```bash
-git clone <YOUR_REPO_URL> NetControl-NOC && cd NetControl-NOC && bash scripts/install.sh
+git clone https://github.com/renzooph/NetControl-NOC NetControl-NOC && cd NetControl-NOC && bash scripts/install.sh
 ```
 
 The installer automatically:
