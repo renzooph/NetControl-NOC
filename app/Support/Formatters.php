@@ -9,7 +9,7 @@ class Formatters
     public static function jakartaTime(?CarbonInterface $dt, string $format = 'd M Y H:i:s'): string
     {
         if (! $dt) {
-            return 'Never';
+            return 'Belum pernah';
         }
 
         return $dt->copy()
@@ -18,27 +18,26 @@ class Formatters
     }
 
     /**
-     * Format traffic rate strictly in bps/Kbps/Mbps/Gbps (never mixed with volume).
+     * Strict TRINET Mbps standardization: ALWAYS format throughput/speeds in Mbps.
+     * Never returns raw Kbps, bps, or 5120k formats.
+     */
+    public static function formatSpeedMbps(int|float|null $bps, int $decimals = 2): string
+    {
+        if ($bps === null) {
+            return '0.00 Mbps';
+        }
+
+        $mbps = max(0.0, ((float) $bps) / 1_000_000.0);
+
+        return number_format($mbps, $decimals, '.', ',').' Mbps';
+    }
+
+    /**
+     * Alias used across NOC cards, tables, and live widgets — strictly Mbps.
      */
     public static function rate(int|float|null $bps): string
     {
-        if ($bps === null) {
-            return 'N/A';
-        }
-
-        if ($bps >= 1_000_000_000) {
-            return number_format($bps / 1_000_000_000, 2).' Gbps';
-        }
-
-        if ($bps >= 1_000_000) {
-            return number_format($bps / 1_000_000, 2).' Mbps';
-        }
-
-        if ($bps >= 1_000) {
-            return number_format($bps / 1_000, 1).' Kbps';
-        }
-
-        return number_format($bps, 0).' bps';
+        return self::formatSpeedMbps($bps, 2);
     }
 
     public static function bpsToMbps(int|float|null $bps): float
@@ -47,7 +46,28 @@ class Formatters
             return 0.0;
         }
 
-        return round($bps / 1_000_000, 2);
+        return round(max(0.0, ((float) $bps) / 1_000_000.0), 2);
+    }
+
+    public static function kbpsToMbpsLabel(int|float|null $kbps): string
+    {
+        if ($kbps === null || $kbps <= 0) {
+            return '0 Mbps';
+        }
+
+        $mbps = ((float) $kbps) / 1000.0;
+
+        return self::mbpsNumber($mbps).' Mbps';
+    }
+
+    public static function mbpsNumber(float $mbps): string
+    {
+        $rounded = round($mbps, 2);
+        if (abs($rounded - round($rounded)) < 0.001) {
+            return (string) (int) round($rounded);
+        }
+
+        return rtrim(rtrim(number_format($rounded, 2, '.', ''), '0'), '.');
     }
 
     /**
@@ -56,7 +76,7 @@ class Formatters
     public static function bytes(int|float|null $bytes): string
     {
         if ($bytes === null) {
-            return 'N/A';
+            return '0 B';
         }
 
         $units = ['B', 'KB', 'MB', 'GB', 'TB'];

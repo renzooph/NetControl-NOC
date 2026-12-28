@@ -17,7 +17,28 @@ use Throwable;
 #[Title('Generator & Import Voucher')]
 class VoucherGenerator extends Component
 {
-    public string $tab = 'generate'; // generate, import
+    public string $tab = 'generate'; // generate, manual, import
+
+    // Custom Manual Voucher ("Suka-Suka Admin")
+    public string $manualCode = '';
+
+    public string $manualPassword = '';
+
+    public int $manualPriceIdr = 10000;
+
+    public ?float $manualDownloadMbps = 10.0;
+
+    public ?float $manualUploadMbps = 5.0;
+
+    public int $manualSharedUsers = 1;
+
+    public string $manualExpiresAt = '';
+
+    public ?int $manualValidityHours = null;
+
+    public string $manualComment = 'Custom Manual TRINET';
+
+    public bool $manualSyncNow = true;
 
     public ?int $profileId = null;
 
@@ -67,6 +88,39 @@ class VoucherGenerator extends Component
     public function buildPreview(VoucherGeneratorService $generator): void
     {
         $this->previewCodes = $generator->preview($this->prefix, $this->codeLength, $this->charsetType, $this->passwordMode, 5);
+    }
+
+    public function createManualVoucher(VoucherGeneratorService $generator): void
+    {
+        abort_unless(auth()->user()?->hasPermission('voucher.generate'), 403);
+
+        $this->validate([
+            'manualCode' => ['required', 'string', 'min:3', 'max:64', 'regex:/^[A-Za-z0-9._-]+$/'],
+            'manualPriceIdr' => ['required', 'integer', 'min:0'],
+            'manualSharedUsers' => ['required', 'integer', 'min:1', 'max:20'],
+        ]);
+
+        try {
+            $v = $generator->createCustomManualVoucher([
+                'username' => $this->manualCode,
+                'password' => $this->manualPassword,
+                'voucher_profile_id' => $this->profileId,
+                'router_id' => $this->routerId,
+                'price_idr' => $this->manualPriceIdr,
+                'custom_download_mbps' => $this->manualDownloadMbps,
+                'custom_upload_mbps' => $this->manualUploadMbps,
+                'shared_users' => $this->manualSharedUsers,
+                'expires_at' => $this->manualExpiresAt ?: null,
+                'validity_hours' => $this->manualValidityHours,
+                'comment' => $this->manualComment,
+                'sync_to_router' => $this->manualSyncNow,
+            ], auth()->user());
+
+            $this->reset(['manualCode', 'manualPassword', 'manualExpiresAt']);
+            $this->dispatch('noc-toast', message: "Kode manual {$v->username} berhasil dibuat (sync: {$v->sync_status}).", type: 'success');
+        } catch (Throwable $e) {
+            $this->dispatch('noc-toast', message: $e->getMessage(), type: 'error');
+        }
     }
 
     public function generate(VoucherGeneratorService $generator): void

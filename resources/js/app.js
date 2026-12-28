@@ -5,6 +5,13 @@ import QRCode from 'qrcode';
 
 window.Chart = Chart;
 
+// Strict TRINET Mbps standardization helper for all JS charts & telemetry widgets
+window.formatMbps = (bps, decimals = 2) => {
+    const num = Number(bps);
+    if (!Number.isFinite(num) || num < 0) return '0.00 Mbps';
+    return `${(num / 1_000_000).toFixed(decimals)} Mbps`;
+};
+
 window.renderQrCanvas = (canvas, text) => {
     if (!canvas || !text) return;
     QRCode.toCanvas(canvas, text, {

@@ -257,6 +257,107 @@ class VoucherGeneratorService
     }
 
     /**
+     * Create a Custom Manual Voucher ("Suka-Suka Admin") with exact code, custom price,
+     * exact tempo expiration date or duration, custom Mbps speeds, and shared_users count,
+     * and optionally sync directly to MikroTik Hotspot.
+     *
+     * @param  array<string, mixed>  $spec
+     */
+    public function createCustomManualVoucher(array $spec, ?User $actor = null): Voucher
+    {
+        $code = strtoupper(trim((string) ($spec['username'] ?? '')));
+        if ($code === '' || strlen($code) < 3 || strlen($code) > 64 || ! preg_match('/^[A-Za-z0-9._-]+$/', $code)) {
+            throw new InvalidArgumentException('Kode voucher manual harus 3–64 karakter (huruf, angka, titik, underscore, atau tanda hubung).');
+        }
+
+        if (Voucher::withTrashed()->where('username', $code)->exists()) {
+            throw new InvalidArgumentException("Kode voucher '{$code}' sudah digunakan. Pilih kode lain.");
+        }
+
+        $plainPassword = trim((string) ($spec['password'] ?? '')) ?: $code;
+        $profile = ! empty($spec['voucher_profile_id'])
+            ? VoucherProfile::query()->findOrFail($spec['voucher_profile_id'])
+            : VoucherProfile::query()->firstOrFail();
+
+        $router = ! empty($spec['router_id'])
+            ? Router::query()->find($spec['router_id'])
+            : ($profile->router ?? $this->routerManager->primaryRouter());
+
+        $isSimulated = $this->routerManager->isSimulationActive($router);
+        $priceIdr = max(0, (int) ($spec['price_idr'] ?? $profile->price_idr));
+        $dlMbps = isset($spec['custom_download_mbps']) && (float) $spec['custom_download_mbps'] > 0 ? (float) $spec['custom_download_mbps'] : null;
+        $ulMbps = isset($spec['custom_upload_mbps']) && (float) $spec['custom_upload_mbps'] > 0 ? (float) $spec['custom_upload_mbps'] : null;
+        $sharedUsers = max(1, min(20, (int) ($spec['shared_users'] ?? 1)));
+        $expiresAt = ! empty($spec['expires_at']) ? \Carbon\Carbon::parse($spec['expires_at'], 'Asia/Jakarta')->endOfDay()->utc() : null;
+        $validitySeconds = ! empty($spec['validity_hours']) ? ((int) $spec['validity_hours'] * 3600) : ($expiresAt ? null : $profile->validity_seconds);
+
+        $voucher = DB::transaction(function () use (
+            $profile, $router, $code, $plainPassword, $priceIdr, $dlMbps, $ulMbps, $sharedUsers, $expiresAt, $validitySeconds, $spec, $isSimulated, $actor
+        ) {
+            $v = new Voucher([
+                'voucher_profile_id' => $profile->id,
+                'router_id' => $router?->id,
+                'username' => $code,
+                'stock_status' => 'available',
+                'sync_status' => 'generated',
+                'auth_status' => 'unused',
+                'price_idr' => $priceIdr,
+                'reseller_price_idr' => $priceIdr,
+                'cost_price_idr' => 0,
+                'expiration_type' => 'validity',
+                'validity_seconds' => $validitySeconds,
+                'expires_at' => $expiresAt,
+                'mac_binding' => (bool) ($spec['mac_binding'] ?? false),
+                'comment' => trim((string) ($spec['comment'] ?? 'TRINET Custom Manual Voucher')),
+                'is_simulated' => $isSimulated,
+                'is_custom_manual' => true,
+                'shared_users' => $sharedUsers,
+                'custom_download_mbps' => $dlMbps,
+                'custom_upload_mbps' => $ulMbps,
+            ]);
+            $v->setPlainPassword($plainPassword);
+            $v->save();
+
+            VoucherActivityLog::query()->create([
+                'voucher_id' => $v->id,
+                'actor_id' => $actor?->id,
+                'event_type' => 'custom_manual_created',
+                'description' => "Custom manual voucher {$v->username} created ({$sharedUsers} devices, Rp{$priceIdr}).",
+                'occurred_at' => now()->utc(),
+            ]);
+
+            return $v;
+        });
+
+        // If custom Mbps or shared_users specified and sync requested, ensure dedicated profile & sync immediately
+        if (! empty($spec['sync_to_router']) && $router) {
+            $provider = $this->routerManager->forRouter($router);
+            if ($dlMbps || $ulMbps || $sharedUsers > 1) {
+                $dlM = max(1, (int) round($dlMbps ?? ($profile->rate_limit_download_kbps / 1000))).'M';
+                $ulM = max(1, (int) round($ulMbps ?? ($profile->rate_limit_upload_kbps / 1000))).'M';
+                $customProf = 'trinet-vc-'.strtolower(preg_replace('/[^a-zA-Z0-9_-]/', '', $code));
+                $provider->syncHotspotProfile($router, [
+                    'name' => $customProf,
+                    'rate-limit' => "{$ulM}/{$dlM}",
+                    'shared-users' => $sharedUsers,
+                    'keepalive-timeout' => '2m',
+                ]);
+            }
+            app(VoucherSyncService::class)->syncVoucher($voucher, $actor);
+        }
+
+        $this->audit->log(
+            action: 'voucher.custom_manual_created',
+            module: 'hotspot',
+            description: "Admin created custom manual voucher {$voucher->username} (Rp{$priceIdr}, {$sharedUsers} dev).",
+            target: $voucher,
+            actor: $actor
+        );
+
+        return $voucher->fresh(['profile', 'router']);
+    }
+
+    /**
      * Build CSV string for a voucher batch (authorized admin/cashier export only).
      */
     public function exportBatchCsv(VoucherBatch $batch): string

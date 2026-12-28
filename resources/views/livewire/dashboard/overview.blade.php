@@ -9,7 +9,7 @@
             <div class="space-y-2">
                 <h2 class="text-xl font-extrabold tracking-tight text-slate-900 dark:text-white">No Router Connected</h2>
                 <p class="text-xs sm:text-sm text-slate-500 dark:text-slate-400 max-w-lg mx-auto leading-relaxed">
-                    NetControl NOC is running in <strong>Production Mode</strong>. Connect your MikroTik RouterOS v7 gateway over WireGuard VPN to start collecting real-time throughput, device presence, and health telemetry.
+                    TRINET NOC is running in <strong>Production Mode</strong>. Connect your MikroTik RouterOS v7 gateway over WireGuard VPN to start collecting real-time throughput, device presence, and health telemetry.
                 </p>
             </div>
             <div class="flex flex-wrap items-center justify-center gap-3 pt-2">
@@ -63,62 +63,55 @@
             </div>
         </div>
 
-        {{-- Dynamic Infrastructure Status Strip (No Hardcoded Totolink/Switch Assumptions) --}}
-        <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 xl:grid-cols-7 gap-3">
+        {{-- Responsive Infrastructure Status Strip (Zero Awkward Mid-Word Truncation) --}}
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
             @php
                 $statusTiles = [
                     [
                         'name' => 'Internet Probe',
                         'status' => $isSimulated ? 'simulated' : (($latestLatency?->is_reachable ?? false) ? 'online' : 'offline'),
-                        'detail' => $latestLatency ? number_format($latestLatency->latency_ms ?? 0, 1).' ms · '.$latestLatency->packet_loss_percent.'% loss' : 'No probe',
+                        'detail' => $latestLatency ? number_format($latestLatency->latency_ms ?? 0, 1).' ms · '.$latestLatency->packet_loss_percent.'% loss ('.$latestLatency->target_host.')' : 'Belum diprobe',
                         'icon' => 'globe',
-                        'tint' => 'text-sky-500 bg-sky-500/10',
+                        'tint' => 'text-sky-600 bg-sky-500/10',
                     ],
                     [
-                        'name' => $router?->name ? \Illuminate\Support\Str::limit($router->name, 18) : 'Core Router',
+                        'name' => $router?->name ?: 'Core MikroTik Router',
                         'status' => $isSimulated ? 'simulated' : ($router?->status ?? 'offline'),
                         'detail' => $isSimulated ? 'Simulation Driver' : ($router?->vpn_ip ?: $router?->host),
                         'icon' => 'router',
-                        'tint' => 'text-indigo-500 bg-indigo-500/10',
+                        'tint' => 'text-slate-700 dark:text-sky-400 bg-slate-500/10',
                     ],
                     [
                         'name' => 'WireGuard VPN',
                         'status' => $vpnSummary['status'],
                         'detail' => $vpnSummary['vps_ip'].' ↔ '.$vpnSummary['mikrotik_ip'],
                         'icon' => 'shield',
-                        'tint' => 'text-violet-500 bg-violet-500/10',
+                        'tint' => 'text-violet-600 bg-violet-500/10',
                     ],
                     [
-                        'name' => 'WAN ('.($router?->wan_interface ?? $wan?->name ?? 'WAN').')',
-                        'status' => $isSimulated ? 'simulated' : ($wan?->status ?? 'down'),
-                        'detail' => $wan?->ip_address ?? 'Configured WAN',
-                        'icon' => 'arrow-up-down',
-                        'tint' => 'text-cyan-500 bg-cyan-500/10',
-                    ],
-                    [
-                        'name' => 'LAN ('.($router?->lan_interface ?? $lan?->name ?? 'LAN').')',
-                        'status' => $isSimulated ? 'simulated' : ($lan?->status ?? 'down'),
-                        'detail' => $lan?->ip_address ?? ($router?->lan_ip ? $router->lan_ip.'/24' : 'Configured LAN'),
+                        'name' => 'WAN & LAN Interfaces',
+                        'status' => $isSimulated ? 'simulated' : (($wan?->status === 'up' && $lan?->status === 'up') ? 'up' : ($wan?->status ?? 'down')),
+                        'detail' => 'WAN: '.($router?->wan_interface ?? $wan?->name ?? 'ether1').' · LAN: '.($router?->lan_interface ?? $lan?->name ?? 'bridge'),
                         'icon' => 'network',
-                        'tint' => 'text-emerald-500 bg-emerald-500/10',
+                        'tint' => 'text-emerald-600 bg-emerald-500/10',
                     ],
                 ];
 
                 foreach ($infraDevices as $idev) {
                     $statusTiles[] = [
-                        'name' => \Illuminate\Support\Str::limit($idev->name, 18),
+                        'name' => $idev->name,
                         'status' => $idev->status,
                         'detail' => strtoupper($idev->monitoring_capability).' · '.strtoupper($idev->monitoring_method),
                         'icon' => $idev->device_type === 'ap' ? 'wifi' : ($idev->device_type === 'ont' ? 'globe' : 'server'),
-                        'tint' => $idev->device_type === 'ap' ? 'text-amber-500 bg-amber-500/10' : 'text-slate-400 bg-slate-500/10',
+                        'tint' => $idev->device_type === 'ap' ? 'text-amber-600 bg-amber-500/10' : 'text-slate-500 bg-slate-500/10',
                     ];
                 }
             @endphp
 
             @foreach ($statusTiles as $card)
-                <div class="noc-card p-3.5 flex flex-col justify-between gap-2.5 hover:-translate-y-0.5 hover:border-slate-300/90 dark:hover:border-white/[0.13] transition-all duration-200">
-                    <div class="flex items-center justify-between gap-2">
-                        <span class="text-xs font-bold text-slate-800 dark:text-slate-100 truncate">{{ $card['name'] }}</span>
+                <div class="noc-card p-4 flex flex-col justify-between gap-2.5 hover:border-slate-300/90 dark:hover:border-white/[0.13] transition-all duration-200">
+                    <div class="flex items-start justify-between gap-2">
+                        <span class="text-xs font-bold text-slate-900 dark:text-slate-100 leading-snug">{{ $card['name'] }}</span>
                         <div class="h-7 w-7 rounded-lg flex items-center justify-center shrink-0 {{ $card['tint'] }}">
                             <i data-lucide="{{ $card['icon'] }}" class="w-3.5 h-3.5"></i>
                         </div>
@@ -126,12 +119,12 @@
                     <div>
                         <x-noc.status-badge :status="$card['status']" :pulse="true" />
                     </div>
-                    <div class="text-[10px] num-mono text-slate-500 dark:text-slate-400 truncate">{{ $card['detail'] }}</div>
+                    <div class="text-[11px] num-mono text-slate-500 dark:text-slate-400 break-words">{{ $card['detail'] }}</div>
                 </div>
             @endforeach
         </div>
 
-        {{-- Dynamic Hero KPI Metric Cards --}}
+        {{-- Dynamic Hero KPI Metric Cards (Strict Mbps + Peak Today + Active Real-Time Traffic Tooltip) --}}
         @php
             $deviceRatio = $totalDevices > 0 ? round(($connectedDevices / $totalDevices) * 100) : 0;
             $cpuLoad = (float) ($latestMetric?->cpu_load_percent ?? 0);
@@ -140,8 +133,9 @@
         <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
             <x-noc.stat-card
                 label="WAN Download"
-                :value="Formatters::rate($wan?->rx_bps ?? 0)"
-                :subtext="'Volume: '.Formatters::bytes($wan?->rx_bytes_total ?? 0).' · Ceiling '.$ispDownloadMbps.' Mbps'"
+                tooltip="Active Real-Time Traffic (rx-bits-per-second pada interface WAN). Angka rendah saat idle berarti jaringan sedang luang, bukan kecepatan maksimal jalur ISP."
+                :value="Formatters::formatSpeedMbps($wan?->rx_bps ?? 0)"
+                :subtext="'of '.Formatters::mbpsNumber($ispDownloadMbps).' Mbps Capacity ('.$utilization.'% util) · Peak: '.$peakDownloadMbps.' · Vol: '.Formatters::bytes($wan?->rx_bytes_total ?? 0)"
                 icon="arrow-down-circle"
                 accent="sky"
                 :badge="$utilization.'% util'"
@@ -150,26 +144,27 @@
             />
             <x-noc.stat-card
                 label="WAN Upload"
-                :value="Formatters::rate($wan?->tx_bps ?? 0)"
-                :subtext="'Volume: '.Formatters::bytes($wan?->tx_bytes_total ?? 0).' · Ceiling '.($ispUploadMbps ? $ispUploadMbps.' Mbps' : 'Unmeasured')"
+                tooltip="Active Real-Time Traffic (tx-bits-per-second pada interface WAN) dalam satuan Mbps."
+                :value="Formatters::formatSpeedMbps($wan?->tx_bps ?? 0)"
+                :subtext="'of '.Formatters::mbpsNumber($ispUploadMbps).' Mbps Capacity ('.$uploadUtilization.'% util) · Peak: '.$peakUploadMbps.' · Vol: '.Formatters::bytes($wan?->tx_bytes_total ?? 0)"
                 icon="arrow-up-circle"
                 accent="emerald"
-                :badge="$uploadUtilization !== null ? $uploadUtilization.'% util' : ($isSimulated ? 'MOCK' : 'LIVE')"
+                :badge="$uploadUtilization.'% util'"
                 :badgeStatus="$isSimulated ? 'simulated' : 'connected'"
                 :progress="$uploadUtilization"
             />
             <x-noc.stat-card
-                label="Connected Devices"
+                label="Connected Devices & Members"
                 :value="$connectedDevices.' / '.$totalDevices"
-                :subtext="'Clients: '.$onlineClients.' online · '.$offlineClients.' offline'.($unknownDevices > 0 ? ' · '.$unknownDevices.' unknown' : '')"
+                :subtext="'Keluarga: '.$activeFamilyCount.' aktif · Hotspot: '.$hotspotActiveCount.' sesi · Clients: '.$onlineClients.' online'"
                 icon="laptop"
                 accent="violet"
-                :badge="$unknownDevices > 0 ? $unknownDevices.' UNKNOWN' : 'ALL KNOWN'"
-                :badgeStatus="$unknownDevices > 0 ? 'warning' : 'connected'"
+                :badge="$activeFamilyCount.' KELUARGA'"
+                badgeStatus="connected"
                 :progress="$deviceRatio"
             />
             <x-noc.stat-card
-                label="Router CPU / RAM"
+                label="Router CPU & Memory"
                 :value="number_format($cpuLoad, 1).'% / '.number_format($ramLoad, 1).'%'"
                 :subtext="'Uptime '.Formatters::uptime($router?->uptime_seconds).' · Temp '.($latestMetric?->temperature_c ? $latestMetric->temperature_c.'°C' : 'N/A')"
                 icon="cpu"

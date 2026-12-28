@@ -10,10 +10,12 @@ use App\Jobs\PollRouterHeartbeatJob;
 use App\Jobs\PollRouterMetricsJob;
 use App\Jobs\ReconcileRouterJob;
 use App\Jobs\RetryFailedRouterSyncsJob;
+use App\Jobs\RunDailyFamilyBillingJob;
 use App\Jobs\RunScheduledRouterBackupJob;
 use App\Jobs\SendDailySalesSummaryJob;
 use App\Jobs\SyncHotspotActiveUsersJob;
 use App\Models\Router;
+use App\Services\Family\FamilyBillingService;
 use App\Services\Monitoring\NetworkMonitoringService;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Schedule;
@@ -26,14 +28,20 @@ Schedule::job(new PollClientStatusJob)->everyThirtySeconds()->withoutOverlapping
 Schedule::job(new PollDeviceHealthJob)->everyMinute()->withoutOverlapping();
 Schedule::job(new RunScheduledRouterBackupJob)->dailyAt('03:00')->withoutOverlapping();
 
-// Hotspot, Voucher, QRIS & RT/RW Net Automation Engine (RB750Gr3-optimized intervals)
+// TRINET Hotspot, Voucher, Family Billing & QRIS Automation Engine (RB750Gr3-optimized)
 Schedule::job(new SyncHotspotActiveUsersJob)->everyMinute()->withoutOverlapping();
 Schedule::job(new CheckVoucherExpirationsJob)->everyTwoMinutes()->withoutOverlapping();
 Schedule::job(new ExpirePendingOrdersJob)->everyTwoMinutes()->withoutOverlapping();
 Schedule::job(new RetryFailedRouterSyncsJob)->everyFiveMinutes()->withoutOverlapping();
 Schedule::job(new ReconcileRouterJob)->everyFifteenMinutes()->withoutOverlapping();
+Schedule::job(new RunDailyFamilyBillingJob)->dailyAt('00:05')->withoutOverlapping(); // 07:05 WIB
 Schedule::job(new CheckMonthlyBillingIsolationJob)->dailyAt('00:15')->withoutOverlapping();
 Schedule::job(new SendDailySalesSummaryJob)->dailyAt('16:55')->withoutOverlapping(); // 23:55 WIB
+
+Artisan::command('trinet:billing-check', function (FamilyBillingService $billing) {
+    $res = $billing->runDailyBillingCycle();
+    $this->info("TRINET Family Billing Cycle: invoices={$res['invoices_generated']}, due_soon={$res['due_soon_notified']}, grace={$res['grace_marked']}, isolated={$res['isolated']}");
+})->purpose('Run daily TRINET Family Member due-date, invoice, reminder, and soft-isolation checks');
 
 Artisan::command('noc:poll', function (NetworkMonitoringService $monitoring) {
     $routers = Router::query()->get();

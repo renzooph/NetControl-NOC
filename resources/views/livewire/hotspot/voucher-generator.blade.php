@@ -4,11 +4,14 @@
             <h2 class="text-lg font-extrabold text-slate-900 dark:text-white">Voucher Generator & Mikhmon Importer</h2>
             <p class="text-xs text-slate-500 dark:text-slate-400">Generate 1–500 voucher unik per batch atau migrasi dari CSV Mikhmon tanpa menghapus data router.</p>
         </div>
-        <div class="flex gap-2">
-            <button type="button" wire:click="$set('tab', 'generate')" class="px-3.5 py-2 rounded-xl text-xs font-bold cursor-pointer {{ $tab === 'generate' ? 'bg-indigo-600 text-white' : 'bg-slate-200 dark:bg-white/10' }}">
+        <div class="flex flex-wrap gap-2">
+            <button type="button" wire:click="$set('tab', 'generate')" class="px-3.5 py-2 rounded-xl text-xs font-bold cursor-pointer {{ $tab === 'generate' ? 'bg-[#0F172A] text-white' : 'bg-slate-200 dark:bg-white/10' }}">
                 Generate Batch
             </button>
-            <button type="button" wire:click="$set('tab', 'import')" class="px-3.5 py-2 rounded-xl text-xs font-bold cursor-pointer {{ $tab === 'import' ? 'bg-indigo-600 text-white' : 'bg-slate-200 dark:bg-white/10' }}">
+            <button type="button" wire:click="$set('tab', 'manual')" class="px-3.5 py-2 rounded-xl text-xs font-bold cursor-pointer {{ $tab === 'manual' ? 'bg-[#0F172A] text-white' : 'bg-slate-200 dark:bg-white/10' }}">
+                Buat Kode Manual / Custom
+            </button>
+            <button type="button" wire:click="$set('tab', 'import')" class="px-3.5 py-2 rounded-xl text-xs font-bold cursor-pointer {{ $tab === 'import' ? 'bg-[#0F172A] text-white' : 'bg-slate-200 dark:bg-white/10' }}">
                 Import CSV / Mikhmon
             </button>
         </div>
@@ -125,6 +128,31 @@
                 </div>
             </div>
         </div>
+    @elseif ($tab === 'manual')
+        <form wire:submit="createManualVoucher" class="max-w-2xl noc-card p-6 space-y-4 text-xs">
+            <div>
+                <h3 class="text-sm font-extrabold">Buat Kode Voucher Manual / Custom (Suka-Suka Admin)</h3>
+                <p class="text-[11px] text-slate-500 mt-0.5">Ketik kode persis sesuai keinginan (misal <code>TAMU-BU-ANI</code> atau <code>KOST-12</code>), tarif kustom, tanggal tempo, kecepatan Mbps, dan jumlah perangkat.</p>
+            </div>
+            <div class="grid sm:grid-cols-2 gap-3.5">
+                <div><label class="block font-semibold mb-1">Kode Voucher Exact</label><input type="text" wire:model="manualCode" placeholder="TAMU-BU-ANI" class="noc-input font-mono uppercase" required></div>
+                <div><label class="block font-semibold mb-1">Password (Kosong = sama kode)</label><input type="text" wire:model="manualPassword" placeholder="Opsional" class="noc-input font-mono"></div>
+                <div><label class="block font-semibold mb-1">Harga Kustom (Rp)</label><input type="number" wire:model="manualPriceIdr" class="noc-input font-mono" required></div>
+                <div><label class="block font-semibold mb-1">Shared Users (Maks Perangkat)</label><input type="number" wire:model="manualSharedUsers" min="1" max="20" class="noc-input font-mono" required></div>
+                <div><label class="block font-semibold mb-1">Download Limit (Mbps)</label><input type="number" step="0.5" wire:model="manualDownloadMbps" class="noc-input font-mono" required></div>
+                <div><label class="block font-semibold mb-1">Upload Limit (Mbps)</label><input type="number" step="0.5" wire:model="manualUploadMbps" class="noc-input font-mono" required></div>
+                <div><label class="block font-semibold mb-1">Tanggal Tempo Berakhir (Opsional)</label><input type="date" wire:model="manualExpiresAt" class="noc-input font-mono"></div>
+                <div><label class="block font-semibold mb-1">Atau Durasi Masa Aktif (Jam)</label><input type="number" wire:model="manualValidityHours" placeholder="Contoh: 24" class="noc-input font-mono"></div>
+                <div class="sm:col-span-2"><label class="block font-semibold mb-1">Catatan / Comment</label><input type="text" wire:model="manualComment" class="noc-input"></div>
+                <div class="sm:col-span-2">
+                    <label class="inline-flex items-center gap-2 cursor-pointer">
+                        <input type="checkbox" wire:model="manualSyncNow" class="rounded">
+                        <span>Langsung buat & sinkronkan profil + user ke MikroTik Hotspot sekarang</span>
+                    </label>
+                </div>
+            </div>
+            <button type="submit" class="noc-btn-primary">Buat & Aktifkan Kode Manual &rarr;</button>
+        </form>
     @else
         <div class="grid lg:grid-cols-12 gap-6 text-xs">
             <div class="lg:col-span-7 noc-card p-5 space-y-4">

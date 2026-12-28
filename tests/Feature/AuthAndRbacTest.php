@@ -25,7 +25,9 @@ class AuthAndRbacTest extends TestCase
 
     public function test_guest_is_redirected_to_login(): void
     {
-        $this->get('/')->assertRedirect('/login');
+        // Root domain serves TRINET public landing page; /admin and NOC routes require login
+        $this->get('/')->assertOk()->assertSee('TRINET');
+        $this->get('/admin')->assertRedirect('/login');
         $this->get('/clients')->assertRedirect('/login');
         $this->get('/router')->assertRedirect('/login');
     }
@@ -37,7 +39,7 @@ class AuthAndRbacTest extends TestCase
             'password' => 'NetControl#2026!',
         ]);
 
-        $response->assertRedirect('/');
+        $response->assertRedirect('/admin');
         $this->assertAuthenticated();
         $this->assertDatabaseHas('login_logs', [
             'email' => 'superadmin@netcontrol.local',
@@ -79,7 +81,7 @@ class AuthAndRbacTest extends TestCase
         $viewer->update(['is_active' => false]);
 
         $this->actingAs($viewer)
-            ->get('/')
+            ->get('/admin')
             ->assertRedirect('/login');
     }
 
@@ -90,7 +92,7 @@ class AuthAndRbacTest extends TestCase
         $viewer = User::query()->where('email', 'viewer@netcontrol.local')->firstOrFail();
 
         // Super Admin accesses every route
-        foreach (['/', '/clients', '/devices', '/bandwidth', '/topology', '/live-traffic', '/analytics', '/alerts', '/events', '/router', '/remote-actions', '/backups', '/users', '/settings', '/audit-logs'] as $uri) {
+        foreach (['/admin', '/family', '/qos', '/clients', '/devices', '/bandwidth', '/topology', '/live-traffic', '/analytics', '/alerts', '/events', '/router', '/remote-actions', '/backups', '/users', '/settings', '/audit-logs'] as $uri) {
             $this->actingAs($superAdmin)->get($uri)->assertOk();
         }
 
@@ -105,7 +107,7 @@ class AuthAndRbacTest extends TestCase
         $this->assertTrue(AuditLog::query()->where('action', 'authorization.denied')->where('status', 'denied')->exists());
 
         // Viewer has read-only access and cannot mutate clients via Livewire
-        $this->actingAs($viewer)->get('/')->assertOk();
+        $this->actingAs($viewer)->get('/admin')->assertOk();
         $this->actingAs($viewer)->get('/analytics')->assertOk();
         $this->actingAs($viewer)->get('/audit-logs')->assertForbidden();
 
@@ -120,7 +122,7 @@ class AuthAndRbacTest extends TestCase
         $superAdmin = User::query()->where('email', 'superadmin@netcontrol.local')->firstOrFail();
 
         $this->actingAs($superAdmin)
-            ->get('/')
+            ->get('/admin')
             ->assertOk()
             ->assertSee('Demo / Simulation Mode')
             ->assertSee('Simulated Data');

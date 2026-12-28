@@ -172,7 +172,7 @@ class HotspotVoucherSeeder extends Seeder
                 $reseller = Reseller::query()->firstOrCreate(
                     ['user_id' => $resellerUser->id],
                     [
-                        'business_name' => 'Konter 3 Bersaudara 01',
+                        'business_name' => 'Mitra Konter TRINET 01',
                         'phone' => '081234567890',
                         'model_type' => 'hybrid',
                         'commission_percent' => 10.0,

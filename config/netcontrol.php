@@ -26,9 +26,9 @@ return [
     | Download is 300 Mbps per ISP plan; upload is null until measured.
     */
     'isp' => [
-        'name' => env('ISP_NAME', 'Fiber ISP 300 Mbps'),
+        'name' => env('ISP_NAME', 'TRINET Fiber Backbone 300 Mbps'),
         'download_mbps' => (float) env('ISP_DOWNLOAD_MBPS', 300),
-        'upload_mbps' => env('ISP_UPLOAD_MBPS') !== null ? (float) env('ISP_UPLOAD_MBPS') : null,
+        'upload_mbps' => env('ISP_UPLOAD_MBPS') !== null && env('ISP_UPLOAD_MBPS') !== '' ? (float) env('ISP_UPLOAD_MBPS') : 300.0,
         'bandwidth_threshold_percent' => (int) env('BANDWIDTH_THRESHOLD_PERCENT', 85),
     ],
 
@@ -136,12 +136,16 @@ return [
     |--------------------------------------------------------------------------
     */
     'hotspot' => [
-        'public_domain' => env('NOC_PUBLIC_DOMAIN', 'noc.3bersaudaraa.web.id'),
-        'portal_url' => env('HOTSPOT_PORTAL_URL', 'https://noc.3bersaudaraa.web.id/buy'),
-        'wifi_name' => env('HOTSPOT_WIFI_NAME', '3Bersaudara WiFi'),
-        'wifi_ssid' => env('HOTSPOT_WIFI_SSID', '3Bersaudara-Hotspot'),
-        'support_contact' => env('HOTSPOT_SUPPORT_CONTACT', ''),
-        'hotspot_login_url' => env('HOTSPOT_LOGIN_URL', 'http://hotspot.local/login'),
+        'app_domain' => env('APP_DOMAIN', 'trinet.web.id'),
+        'noc_subdomain' => env('NOC_SUBDOMAIN', 'noc.trinet.web.id'),
+        'login_subdomain' => env('LOGIN_SUBDOMAIN', 'login.trinet.web.id'),
+        'public_domain' => env('NOC_PUBLIC_DOMAIN', 'trinet.web.id'),
+        'portal_url' => env('HOTSPOT_PORTAL_URL', 'https://trinet.web.id/voucher'),
+        'wifi_name' => env('HOTSPOT_WIFI_NAME', 'TRINET Wi-Fi'),
+        'wifi_ssid' => env('HOTSPOT_WIFI_SSID', 'TRINET-Hotspot'),
+        'support_contact' => env('HOTSPOT_SUPPORT_CONTACT', 'support@trinet.web.id'),
+        'support_whatsapp' => env('TRINET_SUPPORT_WA', '6281234567890'),
+        'hotspot_login_url' => env('HOTSPOT_LOGIN_URL', 'http://login.trinet.web.id/login'),
         'qr_mode' => env('HOTSPOT_QR_MODE', 'portal_only'), // portal_only (safe default), mikrotik_login_url
         'order_expiry_minutes' => (int) env('QRIS_ORDER_EXPIRY_MINUTES', 15),
         'circuit_breaker_threshold' => (int) env('ROUTER_CIRCUIT_THRESHOLD', 5),

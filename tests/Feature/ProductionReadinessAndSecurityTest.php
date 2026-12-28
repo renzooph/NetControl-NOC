@@ -35,7 +35,7 @@ class ProductionReadinessAndSecurityTest extends TestCase
         $response = $this->get('/login');
 
         $response->assertOk()
-            ->assertSee('NetControl NOC')
+            ->assertSee('TRINET NOC')
             ->assertSee('you@domain.com')
             ->assertSee('Forgot password?')
             ->assertSee('Keep me signed in')
@@ -129,7 +129,7 @@ class ProductionReadinessAndSecurityTest extends TestCase
         // Complete 2FA challenge with valid TOTP code
         $this->post('/two-factor-challenge', [
             'code' => $totp->currentCode($secret),
-        ])->assertRedirect('/');
+        ])->assertRedirect('/admin');
 
         $this->assertAuthenticatedAs($admin);
     }
@@ -173,7 +173,7 @@ class ProductionReadinessAndSecurityTest extends TestCase
 
         // Overview must show clean No Router Connected empty state — zero fake telemetry/devices
         $this->actingAs($admin)
-            ->get('/')
+            ->get('/admin')
             ->assertOk()
             ->assertSee('No Router Connected')
             ->assertSee('Configure MikroTik Router')

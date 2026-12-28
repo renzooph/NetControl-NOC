@@ -12,6 +12,7 @@ class DatabaseSeeder extends Seeder
             RolesAndPermissionsSeeder::class,
             MockInfrastructureSeeder::class,
             HotspotVoucherSeeder::class,
+            TrinetSeeder::class,
         ]);
     }
 }

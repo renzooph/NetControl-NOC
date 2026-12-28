@@ -16,10 +16,12 @@ use Livewire\Attributes\Title;
 use Livewire\Component;
 use Throwable;
 
-#[Layout('components.layouts.public')]
+#[Layout('components.layouts.public', ['showMobileNav' => true])]
 #[Title('Beli Voucher Wi-Fi')]
 class BuyVoucher extends Component
 {
+    public string $category = 'all'; // all, daily, weekly, monthly
+
     public ?int $selectedProfileId = null;
 
     public int $quantity = 1;
@@ -163,12 +165,26 @@ class BuyVoucher extends Component
 
     public function render(PaymentGatewayManager $gateways, RouterProviderManager $routers)
     {
-        $profiles = VoucherProfile::query()
+        $allProfiles = VoucherProfile::query()
             ->where('is_active', true)
             ->where('is_public_qris', true)
             ->where('is_archived', false)
             ->orderBy('price_idr')
             ->get();
+
+        $profiles = $allProfiles->filter(function (VoucherProfile $p) {
+            if ($this->category === 'all') {
+                return true;
+            }
+            $secs = (int) ($p->validity_seconds ?? $p->uptime_limit_seconds ?? 0);
+
+            return match ($this->category) {
+                'daily' => $secs <= 86400 * 2,
+                'weekly' => $secs > 86400 * 2 && $secs <= 86400 * 10,
+                'monthly' => $secs > 86400 * 10,
+                default => true,
+            };
+        })->values();
 
         $activeOrder = $this->activeOrderId
             ? VoucherOrder::query()->with(['profile', 'gateway', 'items.voucher'])->find($this->activeOrderId)
@@ -176,12 +192,15 @@ class BuyVoucher extends Component
 
         $isSim = $routers->isSimulationActive();
         $defaultGateway = $gateways->resolveDefaultGateway(allowSandboxFallback: $isSim);
+        $supportWa = preg_replace('/\D+/', '', (string) \App\Models\SystemSetting::getValue('brand.support_whatsapp', '6281234567890'));
 
         return view('livewire.portal.buy-voucher', [
             'profiles' => $profiles,
+            'selectedProfile' => $allProfiles->firstWhere('id', $this->selectedProfileId),
             'activeOrder' => $activeOrder,
             'defaultGateway' => $defaultGateway,
             'isSimulatedMode' => $isSim,
+            'supportWa' => $supportWa,
         ]);
     }
 }

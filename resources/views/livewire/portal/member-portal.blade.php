@@ -1,0 +1,147 @@
+<div class="max-w-3xl mx-auto px-4 sm:px-6 py-10 space-y-6">
+    @if (! $member)
+        <div class="max-w-md mx-auto rounded-2xl border border-slate-200 bg-white p-6 sm:p-8 shadow-xs space-y-5">
+            <div class="space-y-1">
+                <div class="text-xs font-mono font-semibold uppercase tracking-wider text-sky-600">TRINET Member App</div>
+                <h1 class="text-2xl font-extrabold text-slate-900">Portal Member Keluarga</h1>
+                <p class="text-xs text-slate-500">Masuk dengan Kode Keluarga (misal <code class="font-mono text-slate-800">KEL-BUDI</code>) atau Nomor WhatsApp terdaftar untuk cek koneksi dan tagihan bulanan.</p>
+            </div>
+
+            @if ($errorMessage)
+                <div class="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-700 font-medium">{{ $errorMessage }}</div>
+            @endif
+
+            <form wire:submit="signIn" class="space-y-4">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1.5">Kode Keluarga / Nomor WhatsApp</label>
+                    <input type="text" wire:model="identifier" placeholder="Contoh: KEL-BUDI atau 0812..." required
+                           class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-3 text-sm font-mono text-slate-900 focus:border-sky-500 focus:bg-white outline-none">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1.5">PIN (Kosongkan jika tidak diatur)</label>
+                    <input type="password" wire:model="pin" placeholder="Opsional"
+                           class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm font-mono text-slate-900 focus:border-sky-500 focus:bg-white outline-none">
+                </div>
+                <button type="submit" class="w-full py-3 rounded-xl bg-[#0F172A] hover:bg-slate-800 text-white text-xs font-bold cursor-pointer">
+                    Masuk Portal Member &rarr;
+                </button>
+            </form>
+        </div>
+    @else
+        @php
+            $statusStyles = [
+                'active' => ['bg-emerald-50 text-emerald-700 border-emerald-200', 'Aktif · Normal'],
+                'due_soon' => ['bg-sky-50 text-sky-700 border-sky-200', 'Mendekati Jatuh Tempo'],
+                'grace_period' => ['bg-amber-50 text-amber-700 border-amber-200', 'Masa Tenggang'],
+                'isolated' => ['bg-rose-50 text-rose-700 border-rose-200', 'Soft-Isolir (1 Mbps)'],
+                'suspended' => ['bg-rose-50 text-rose-700 border-rose-200', 'Dinonaktifkan'],
+            ];
+            [$stClass, $stLabel] = $statusStyles[$member->status] ?? ['bg-slate-100 text-slate-700 border-slate-200', strtoupper($member->status)];
+            $daysLeft = $member->daysUntilDue();
+            $openInvoice = $member->invoices->whereIn('status', ['unpaid', 'overdue'])->first();
+        @endphp
+
+        {{-- Top Member Header --}}
+        <div class="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 shadow-xs flex flex-wrap items-center justify-between gap-4">
+            <div>
+                <div class="flex flex-wrap items-center gap-2">
+                    <h1 class="text-xl font-extrabold text-slate-900">{{ $member->family_name }}</h1>
+                    <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold border {{ $stClass }}">{{ $stLabel }}</span>
+                </div>
+                <div class="text-xs text-slate-500 mt-1">
+                    Kode Akses: <strong class="font-mono text-slate-900">{{ $member->access_code }}</strong> · {{ $member->address_note ?: 'Member TRINET' }}
+                </div>
+            </div>
+            <button type="button" wire:click="signOut" class="px-3.5 py-2 rounded-xl border border-slate-200 hover:bg-slate-50 text-xs font-semibold text-slate-600 cursor-pointer">
+                Keluar
+            </button>
+        </div>
+
+        {{-- 4 Key Metrics Grid --}}
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+            <div class="rounded-2xl border border-slate-200 bg-white p-4">
+                <div class="text-[11px] font-semibold text-slate-500">Paket & Kecepatan</div>
+                <div class="font-mono text-lg font-extrabold text-sky-600 mt-1">{{ \App\Support\Formatters::mbpsNumber($member->effectiveDownloadMbps()) }} Mbps</div>
+                <div class="text-[11px] text-slate-500 mt-0.5 truncate">{{ $member->package?->name ?? 'Custom Plan' }}</div>
+            </div>
+            <div class="rounded-2xl border border-slate-200 bg-white p-4">
+                <div class="text-[11px] font-semibold text-slate-500">Perangkat Aktif</div>
+                <div class="font-mono text-lg font-extrabold text-slate-900 mt-1">{{ $activeDevices }} / {{ $member->max_devices }}</div>
+                <div class="text-[11px] text-slate-500 mt-0.5">{{ $member->mac_cookie_enabled ? 'MAC Cookie Aktif' : 'Login Manual' }}</div>
+            </div>
+            <div class="rounded-2xl border border-slate-200 bg-white p-4">
+                <div class="text-[11px] font-semibold text-slate-500">Tagihan Bulanan</div>
+                <div class="font-mono text-lg font-extrabold text-slate-900 mt-1">{{ \App\Support\Formatters::rupiah($member->monthly_price_idr) }}</div>
+                <div class="text-[11px] text-slate-500 mt-0.5">Tempo tgl {{ $member->billing_day }} setiap bulan</div>
+            </div>
+            <div class="rounded-2xl border border-slate-200 bg-white p-4">
+                <div class="text-[11px] font-semibold text-slate-500">Jatuh Tempo Berikutnya</div>
+                <div class="font-mono text-base font-extrabold {{ $daysLeft < 0 ? 'text-rose-600' : ($daysLeft <= 3 ? 'text-amber-600' : 'text-emerald-600') }} mt-1">
+                    {{ $member->next_due_date?->format('d M Y') ?? '-' }}
+                </div>
+                <div class="text-[11px] text-slate-500 mt-0.5">
+                    {{ $daysLeft >= 0 ? "Sisa {$daysLeft} hari lagi" : 'Terlambat '.abs($daysLeft).' hari' }}
+                </div>
+            </div>
+        </div>
+
+        {{-- Active Unpaid Invoice Action Banner --}}
+        @if ($openInvoice)
+            <div class="rounded-2xl border-2 border-sky-200 bg-sky-50/50 p-5 flex flex-wrap items-center justify-between gap-4">
+                <div>
+                    <div class="text-xs font-mono font-bold text-sky-700">{{ $openInvoice->invoice_number }} · Periode {{ $openInvoice->billing_period }}</div>
+                    <div class="text-lg font-extrabold font-mono text-slate-900 mt-0.5">{{ \App\Support\Formatters::rupiah($openInvoice->amount_idr) }}</div>
+                    <div class="text-xs text-slate-600">Jatuh tempo {{ $openInvoice->due_date?->format('d M Y') }}</div>
+                </div>
+                <div class="flex flex-wrap gap-2">
+                    <button type="button" wire:click="payInvoice({{ $openInvoice->id }})" class="px-5 py-2.5 rounded-xl bg-[#0F172A] hover:bg-slate-800 text-white text-xs font-bold cursor-pointer">
+                        Bayar Tagihan &rarr;
+                    </button>
+                    <a href="https://wa.me/{{ $supportWa }}?text={{ urlencode('Halo Admin TRINET, saya ingin konfirmasi pembayaran tagihan '.$openInvoice->invoice_number.' atas nama '.$member->family_name.' sebesar '.\App\Support\Formatters::rupiah($openInvoice->amount_idr)) }}"
+                       target="_blank"
+                       class="px-4 py-2.5 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-semibold">
+                        Konfirmasi via WA
+                    </a>
+                </div>
+            </div>
+        @endif
+
+        @if ($paymentResult)
+            <div class="rounded-2xl border border-slate-200 bg-white p-5 space-y-2 text-xs">
+                <div class="font-bold text-slate-900">Informasi Pembayaran</div>
+                <p class="text-slate-600">{{ $paymentResult['message'] ?? 'Sesi pembayaran berhasil dibuat.' }}</p>
+                @if (! empty($paymentResult['payment_url']))
+                    <a href="{{ $paymentResult['payment_url'] }}" target="_blank" class="inline-block mt-1 px-4 py-2 rounded-xl bg-sky-600 text-white font-bold">Lanjutkan ke Halaman Pembayaran &rarr;</a>
+                @elseif (! empty($paymentResult['whatsapp_url']))
+                    <a href="{{ $paymentResult['whatsapp_url'] }}" target="_blank" class="inline-block mt-1 px-4 py-2 rounded-xl bg-emerald-600 text-white font-bold">Bayar & Konfirmasi ke Admin WhatsApp &rarr;</a>
+                @endif
+            </div>
+        @endif
+
+        {{-- Payment History Receipts --}}
+        <div class="rounded-2xl border border-slate-200 bg-white overflow-hidden">
+            <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+                <h2 class="text-sm font-bold text-slate-900">Riwayat Tagihan & Kwitansi</h2>
+                <span class="text-[11px] font-mono text-slate-400">TRINET Billing</span>
+            </div>
+            <div class="divide-y divide-slate-100 text-xs">
+                @forelse ($member->invoices as $inv)
+                    <div class="px-5 py-3.5 flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                            <div class="font-mono font-bold text-slate-900">{{ $inv->invoice_number }}</div>
+                            <div class="text-[11px] text-slate-500">Periode {{ $inv->billing_period }} · Tempo {{ $inv->due_date?->format('d M Y') }}</div>
+                        </div>
+                        <div class="text-right">
+                            <div class="font-mono font-bold text-slate-900">{{ \App\Support\Formatters::rupiah($inv->amount_idr) }}</div>
+                            <span class="inline-block px-2 py-0.5 rounded-full text-[10px] font-bold uppercase {{ $inv->status === 'paid' ? 'bg-emerald-50 text-emerald-700' : ($inv->status === 'overdue' ? 'bg-rose-50 text-rose-700' : 'bg-amber-50 text-amber-700') }}">
+                                {{ $inv->status }} {{ $inv->payment_method ? '· '.$inv->payment_method : '' }}
+                            </span>
+                        </div>
+                    </div>
+                @empty
+                    <div class="p-6 text-center text-slate-400">Belum ada tagihan yang diterbitkan.</div>
+                @endforelse
+            </div>
+        </div>
+    @endif
+</div>

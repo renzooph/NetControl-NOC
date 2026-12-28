@@ -33,6 +33,14 @@ class HotspotSettings extends Component
 
     public string $loginInstructions = '';
 
+    public string $brandAddress = '';
+
+    public string $brandSupportWa = '';
+
+    public string $brandSupportEmail = '';
+
+    public string $probeTargets = '1.1.1.1,8.8.8.8';
+
     // Multi-router quick add
     public string $newRouterName = '';
 
@@ -47,12 +55,16 @@ class HotspotSettings extends Component
     public function mount(): void
     {
         $this->routerId = Router::query()->where('is_primary', true)->value('id') ?? Router::query()->value('id');
-        $this->wifiName = (string) SystemSetting::getValue('hotspot.wifi_name', config('netcontrol.hotspot.wifi_name', '3Bersaudara WiFi'));
-        $this->wifiSsid = (string) SystemSetting::getValue('hotspot.wifi_ssid', config('netcontrol.hotspot.wifi_ssid', '3Bersaudara-Hotspot'));
-        $this->supportContact = (string) SystemSetting::getValue('hotspot.support_contact', config('netcontrol.hotspot.support_contact', ''));
-        $this->loginUrl = (string) SystemSetting::getValue('hotspot.login_url', config('netcontrol.hotspot.hotspot_login_url', 'http://hotspot.local/login'));
+        $this->wifiName = (string) SystemSetting::getValue('hotspot.wifi_name', config('netcontrol.hotspot.wifi_name', 'TRINET Wi-Fi'));
+        $this->wifiSsid = (string) SystemSetting::getValue('hotspot.wifi_ssid', config('netcontrol.hotspot.wifi_ssid', 'TRINET-Hotspot'));
+        $this->supportContact = (string) SystemSetting::getValue('hotspot.support_contact', config('netcontrol.hotspot.support_contact', 'support@trinet.web.id'));
+        $this->loginUrl = (string) SystemSetting::getValue('hotspot.login_url', config('netcontrol.hotspot.hotspot_login_url', 'http://login.trinet.web.id/login'));
         $this->qrMode = (string) SystemSetting::getValue('hotspot.qr_mode', config('netcontrol.hotspot.qr_mode', 'portal_only'));
-        $this->loginInstructions = (string) SystemSetting::getValue('hotspot.login_instructions', 'Hubungkan ke Wi-Fi, buka browser, lalu masukkan kode voucher.');
+        $this->loginInstructions = (string) SystemSetting::getValue('hotspot.login_instructions', 'Hubungkan ke Wi-Fi TRINET, buka login.trinet.web.id, lalu masukkan kode voucher.');
+        $this->brandAddress = (string) SystemSetting::getValue('brand.address', 'Jl. Raya Komunitas Digital No. 12, Indonesia');
+        $this->brandSupportWa = (string) SystemSetting::getValue('brand.support_whatsapp', '6281234567890');
+        $this->brandSupportEmail = (string) SystemSetting::getValue('brand.support_email', 'support@trinet.web.id');
+        $this->probeTargets = (string) SystemSetting::getValue('monitoring.probe_targets', '1.1.1.1,8.8.8.8');
     }
 
     public function saveBrandSettings(): void
@@ -64,7 +76,11 @@ class HotspotSettings extends Component
         SystemSetting::setValue('hotspot.login_url', trim($this->loginUrl), 'hotspot');
         SystemSetting::setValue('hotspot.qr_mode', in_array($this->qrMode, ['portal_only', 'mikrotik_login_url'], true) ? $this->qrMode : 'portal_only', 'hotspot');
         SystemSetting::setValue('hotspot.login_instructions', trim($this->loginInstructions), 'hotspot');
-        $this->dispatch('noc-toast', message: 'Pengaturan cetak & branding Hotspot disimpan.', type: 'success');
+        SystemSetting::setValue('brand.address', trim($this->brandAddress), 'brand');
+        SystemSetting::setValue('brand.support_whatsapp', preg_replace('/\D+/', '', $this->brandSupportWa) ?: '6281234567890', 'brand');
+        SystemSetting::setValue('brand.support_email', trim($this->brandSupportEmail) ?: 'support@trinet.web.id', 'brand');
+        SystemSetting::setValue('monitoring.probe_targets', trim($this->probeTargets) ?: '1.1.1.1,8.8.8.8', 'monitoring');
+        $this->dispatch('noc-toast', message: 'Pengaturan TRINET, branding publik & target probe disimpan.', type: 'success');
     }
 
     public function autoConfigureWalledGarden(WalledGardenService $wg): void

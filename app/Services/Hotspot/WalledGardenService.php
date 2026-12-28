@@ -23,7 +23,7 @@ class WalledGardenService
      */
     public function recommendedDomains(): array
     {
-        $publicDomain = trim((string) config('netcontrol.hotspot.public_domain', 'noc.3bersaudaraa.web.id'));
+        $publicDomain = trim((string) config('netcontrol.hotspot.public_domain', 'trinet.web.id'));
         $portalHost = parse_url((string) config('netcontrol.hotspot.portal_url', ''), PHP_URL_HOST) ?: $publicDomain;
 
         $domains = [
@@ -41,6 +41,8 @@ class WalledGardenService
             ->all();
 
         $providerDomains = [
+            'duitku' => ['passport.duitku.com', 'sandbox.duitku.com'],
+            'doku' => ['api.doku.com', 'api-sandbox.doku.com', 'jokul.doku.com'],
             'midtrans' => ['api.midtrans.com', 'api.sandbox.midtrans.com', 'app.midtrans.com'],
             'tripay' => ['tripay.co.id'],
             'pixpayz' => ['api.pixpayz.com'],

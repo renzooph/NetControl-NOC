@@ -20,6 +20,7 @@ class Voucher extends Model
         'expiration_type', 'uptime_limit_seconds', 'validity_seconds', 'quota_limit_bytes',
         'mac_binding', 'bound_mac_address', 'first_login_at', 'expires_at',
         'uptime_used_seconds', 'bytes_in', 'bytes_out', 'sold_at', 'comment', 'is_simulated',
+        'is_custom_manual', 'shared_users', 'custom_download_mbps', 'custom_upload_mbps',
     ];
 
     protected $hidden = [
@@ -31,6 +32,9 @@ class Voucher extends Model
         return [
             'mac_binding' => 'boolean',
             'is_simulated' => 'boolean',
+            'is_custom_manual' => 'boolean',
+            'custom_download_mbps' => 'float',
+            'custom_upload_mbps' => 'float',
             'first_login_at' => 'datetime',
             'expires_at' => 'datetime',
             'sold_at' => 'datetime',

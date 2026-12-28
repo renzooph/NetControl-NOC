@@ -69,7 +69,13 @@ class VoucherProfile extends Model
 
     public function speedLabel(): string
     {
-        return $this->formatKbps($this->rate_limit_download_kbps).' / '.$this->formatKbps($this->rate_limit_upload_kbps);
+        return 'Up to '.\App\Support\Formatters::kbpsToMbpsLabel($this->rate_limit_download_kbps);
+    }
+
+    public function speedPairLabel(): string
+    {
+        return \App\Support\Formatters::kbpsToMbpsLabel($this->rate_limit_download_kbps)
+            .' / '.\App\Support\Formatters::kbpsToMbpsLabel($this->rate_limit_upload_kbps);
     }
 
     protected function formatKbps(int $kbps): string

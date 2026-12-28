@@ -19,13 +19,13 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="csrf-token" content="{{ csrf_token() }}">
-    <title>{{ $title }} — NetControl NOC</title>
+    <title>{{ $title }} — TRINET NOC</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <script>
         (function() {
-            const theme = localStorage.getItem('noc-theme') || 'dark';
+            const theme = localStorage.getItem('noc-theme') || 'light';
             if (theme === 'dark') document.documentElement.classList.add('dark');
         })();
     </script>
@@ -67,15 +67,15 @@
             :class="sidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'"
             class="fixed inset-y-0 left-0 z-50 w-[264px] shrink-0 bg-white/95 dark:bg-[#0F1624]/95 backdrop-blur-xl border-r border-slate-200/70 dark:border-white/[0.06] flex flex-col transition-transform duration-200 ease-out lg:static"
         >
-            {{-- Compact Brand Header --}}
-            <div class="h-16 px-5 flex items-center justify-between border-b border-slate-200/60 dark:border-white/[0.06]">
+            {{-- Compact TRINET Brand Header --}}
+            <div class="h-16 px-5 flex items-center justify-between border-b border-slate-200/70 dark:border-white/[0.06]">
                 <a href="{{ route('dashboard') }}" class="flex items-center gap-3 group">
-                    <div class="h-9 w-9 rounded-xl bg-gradient-to-br from-indigo-600 to-blue-600 text-white flex items-center justify-center shadow-md shadow-indigo-600/25 ring-1 ring-white/20 group-hover:scale-105 transition-transform">
-                        <i data-lucide="network" class="w-4.5 h-4.5"></i>
+                    <div class="h-9 w-9 rounded-xl bg-[#0F172A] dark:bg-sky-600 text-white flex items-center justify-center font-extrabold text-sm shadow-sm group-hover:scale-105 transition-transform">
+                        T
                     </div>
                     <div>
-                        <div class="text-[14px] font-extrabold tracking-tight text-slate-900 dark:text-white leading-none">NetControl</div>
-                        <div class="text-[10px] font-mono uppercase tracking-wider text-indigo-600 dark:text-indigo-400 font-semibold mt-1">NOC Controller</div>
+                        <div class="text-[14px] font-extrabold tracking-tight text-slate-900 dark:text-white leading-none">TRINET</div>
+                        <div class="text-[10px] font-mono uppercase tracking-wider text-sky-600 dark:text-sky-400 font-semibold mt-1">NOC Controller</div>
                     </div>
                 </a>
                 <button @click="sidebarOpen = false" class="lg:hidden p-1.5 rounded-lg text-slate-400 hover:text-slate-800 dark:hover:text-white">
@@ -101,12 +101,14 @@
 
                 @php
                     $pendingFulfillCount = \App\Models\VoucherOrder::query()->where('payment_status', 'paid')->where('fulfillment_status', '!=', 'fulfilled')->count();
+                    $dueFamilyCount = \App\Models\FamilyMember::query()->whereIn('status', ['due_soon', 'grace_period', 'isolated'])->count();
                     $sections = [
-                        'HOTSPOT & VOUCHER' => [
+                        'KELUARGA & HOTSPOT' => [
+                            ['route' => 'family.index', 'label' => 'Member Keluarga', 'icon' => 'home', 'badge' => $dueFamilyCount > 0 ? $dueFamilyCount : null, 'badgeColor' => 'amber', 'perm' => 'billing.manage'],
                             ['route' => 'hotspot.dashboard', 'label' => 'Dashboard Voucher', 'icon' => 'wifi', 'badge' => null, 'perm' => 'hotspot.view'],
                             ['route' => 'pos.index', 'label' => 'Kasir / POS', 'icon' => 'shopping-bag', 'badge' => null, 'perm' => 'voucher.sell'],
                             ['route' => 'hotspot.packages', 'label' => 'Paket Voucher', 'icon' => 'layers', 'badge' => null, 'perm' => 'voucher.view'],
-                            ['route' => 'hotspot.generate', 'label' => 'Generate & Import', 'icon' => 'sparkles', 'badge' => null, 'perm' => 'voucher.generate'],
+                            ['route' => 'hotspot.generate', 'label' => 'Generate & Custom Kode', 'icon' => 'sparkles', 'badge' => null, 'perm' => 'voucher.generate'],
                             ['route' => 'hotspot.vouchers', 'label' => 'Semua Voucher', 'icon' => 'ticket', 'badge' => null, 'perm' => 'voucher.view'],
                             ['route' => 'hotspot.active', 'label' => 'Active Users & Hosts', 'icon' => 'radio', 'badge' => null, 'perm' => 'hotspot.view'],
                             ['route' => 'hotspot.sales', 'label' => 'Riwayat Penjualan', 'icon' => 'receipt', 'badge' => null, 'perm' => 'voucher.view'],
@@ -117,14 +119,15 @@
                             ['route' => 'hotspot.settings', 'label' => 'Hotspot & Walled Garden', 'icon' => 'wrench', 'badge' => null, 'perm' => 'router.manage'],
                         ],
                         'BILLING & KEUANGAN' => [
-                            ['route' => 'billing.index', 'label' => 'Billing & PPPoE', 'icon' => 'credit-card', 'badge' => null, 'perm' => 'billing.manage'],
+                            ['route' => 'billing.index', 'label' => 'PPPoE & Billing Lain', 'icon' => 'credit-card', 'badge' => null, 'perm' => 'billing.manage'],
                             ['route' => 'finance.index', 'label' => 'Keuangan & Profit', 'icon' => 'trending-up', 'badge' => null, 'perm' => 'reports.view'],
                             ['route' => 'notifications.index', 'label' => 'Notifikasi', 'icon' => 'message-square', 'badge' => null, 'perm' => 'settings.manage'],
                         ],
-                        'NETWORK' => [
+                        'NETWORK & QoS' => [
+                            ['route' => 'qos.index', 'label' => 'QoS & Anti-Lag CAKE', 'icon' => 'zap', 'badge' => null, 'perm' => 'bandwidth.view'],
                             ['route' => 'clients.index', 'label' => 'Clients', 'icon' => 'users', 'badge' => null, 'perm' => 'clients.view'],
                             ['route' => 'devices.index', 'label' => 'Devices', 'icon' => 'hard-drive', 'badge' => $unknownDeviceCount > 0 ? $unknownDeviceCount : null, 'badgeColor' => 'amber', 'perm' => 'devices.view'],
-                            ['route' => 'bandwidth.index', 'label' => 'Bandwidth', 'icon' => 'gauge', 'badge' => null, 'perm' => 'bandwidth.view'],
+                            ['route' => 'bandwidth.index', 'label' => 'Bandwidth Policies', 'icon' => 'gauge', 'badge' => null, 'perm' => 'bandwidth.view'],
                             ['route' => 'topology.index', 'label' => 'Network Topology', 'icon' => 'git-fork', 'badge' => null, 'perm' => 'devices.view'],
                         ],
                         'MONITORING' => [

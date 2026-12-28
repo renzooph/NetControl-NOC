@@ -5,6 +5,8 @@ namespace App\Services\Payment;
 use App\Domain\Payment\Contracts\PaymentGatewayInterface;
 use App\Models\PaymentGateway;
 use App\Services\Payment\Adapters\DigitalPediaGatewayAdapter;
+use App\Services\Payment\Adapters\DokuGatewayAdapter;
+use App\Services\Payment\Adapters\DuitkuGatewayAdapter;
 use App\Services\Payment\Adapters\GenericQrisGatewayAdapter;
 use App\Services\Payment\Adapters\ManualQrisGatewayAdapter;
 use App\Services\Payment\Adapters\MidtransGatewayAdapter;
@@ -19,6 +21,8 @@ class PaymentGatewayManager
     protected array $adapters;
 
     public function __construct(
+        DuitkuGatewayAdapter $duitku,
+        DokuGatewayAdapter $doku,
         MidtransGatewayAdapter $midtrans,
         TripayGatewayAdapter $tripay,
         PixpayzGatewayAdapter $pixpayz,
@@ -28,6 +32,8 @@ class PaymentGatewayManager
         SandboxGatewayAdapter $sandbox,
     ) {
         $this->adapters = [
+            'duitku' => $duitku,
+            'doku' => $doku,
             'midtrans' => $midtrans,
             'tripay' => $tripay,
             'pixpayz' => $pixpayz,

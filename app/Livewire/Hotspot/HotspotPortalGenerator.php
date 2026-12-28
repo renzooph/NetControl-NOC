@@ -11,13 +11,13 @@ use Livewire\Component;
 #[Title('Hotspot Captive Portal Generator')]
 class HotspotPortalGenerator extends Component
 {
-    public string $theme = 'modern-dark';
+    public string $theme = 'trinet-minimal-light';
 
     public string $networkName = '';
 
     public string $ssid = '';
 
-    public string $accentColor = '#4F46E5';
+    public string $accentColor = '#0284C7';
 
     public string $contactInfo = '';
 
@@ -27,10 +27,10 @@ class HotspotPortalGenerator extends Component
 
     public function mount(): void
     {
-        $this->networkName = (string) config('netcontrol.hotspot.wifi_name', '3Bersaudara WiFi');
-        $this->ssid = (string) config('netcontrol.hotspot.wifi_ssid', '3Bersaudara-Hotspot');
-        $this->contactInfo = (string) config('netcontrol.hotspot.support_contact', 'WhatsApp Admin');
-        $this->buyUrl = (string) config('netcontrol.hotspot.portal_url', 'https://noc.3bersaudaraa.web.id/buy');
+        $this->networkName = (string) \App\Models\SystemSetting::getValue('brand.name', 'TRINET');
+        $this->ssid = (string) \App\Models\SystemSetting::getValue('hotspot.wifi_ssid', config('netcontrol.hotspot.wifi_ssid', 'TRINET-Hotspot'));
+        $this->contactInfo = (string) \App\Models\SystemSetting::getValue('brand.support_email', 'support@trinet.web.id');
+        $this->buyUrl = (string) config('netcontrol.hotspot.portal_url', 'https://trinet.web.id/voucher');
     }
 
     public function render(CaptivePortalGeneratorService $generator)

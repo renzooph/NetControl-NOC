@@ -44,13 +44,13 @@ class HotspotExportController extends Controller
         }
 
         $brand = [
-            'wifi_name' => SystemSetting::getValue('hotspot.wifi_name', config('netcontrol.hotspot.wifi_name', '3Bersaudara WiFi')),
-            'wifi_ssid' => SystemSetting::getValue('hotspot.wifi_ssid', config('netcontrol.hotspot.wifi_ssid', '3Bersaudara-Hotspot')),
-            'support_contact' => SystemSetting::getValue('hotspot.support_contact', config('netcontrol.hotspot.support_contact', 'Hubungi Admin')),
-            'login_url' => SystemSetting::getValue('hotspot.login_url', config('netcontrol.hotspot.hotspot_login_url', 'http://hotspot.local/login')),
+            'wifi_name' => SystemSetting::getValue('hotspot.wifi_name', config('netcontrol.hotspot.wifi_name', 'TRINET Wi-Fi')),
+            'wifi_ssid' => SystemSetting::getValue('hotspot.wifi_ssid', config('netcontrol.hotspot.wifi_ssid', 'TRINET-Hotspot')),
+            'support_contact' => SystemSetting::getValue('hotspot.support_contact', config('netcontrol.hotspot.support_contact', 'support@trinet.web.id')),
+            'login_url' => SystemSetting::getValue('hotspot.login_url', config('netcontrol.hotspot.hotspot_login_url', 'http://login.trinet.web.id/login')),
             'qr_mode' => SystemSetting::getValue('hotspot.qr_mode', config('netcontrol.hotspot.qr_mode', 'portal_only')),
             'logo_url' => SystemSetting::getValue('hotspot.logo_url', ''),
-            'instructions' => SystemSetting::getValue('hotspot.login_instructions', 'Hubungkan ke Wi-Fi, buka browser, lalu masukkan kode voucher.'),
+            'instructions' => SystemSetting::getValue('hotspot.login_instructions', 'Hubungkan ke Wi-Fi TRINET, buka login.trinet.web.id, lalu masukkan kode voucher.'),
         ];
 
         return view('hotspot.print-vouchers', [

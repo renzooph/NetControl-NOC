@@ -73,7 +73,16 @@
                 </select>
             </div>
             <div><label class="block font-semibold mb-1">Petunjuk Login</label><textarea wire:model="loginInstructions" rows="2" class="noc-input w-full"></textarea></div>
-            <button type="submit" class="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold cursor-pointer">Simpan Template Cetak</button>
+            <div class="pt-2 border-t border-slate-200/70 dark:border-white/10 space-y-2.5">
+                <div class="font-bold text-sky-600">Identitas Publik TRINET (KYC & Website)</div>
+                <div><label class="block font-semibold mb-1">Alamat Operasional (Footer & KYC)</label><input type="text" wire:model="brandAddress" class="noc-input w-full"></div>
+                <div class="grid grid-cols-2 gap-2">
+                    <div><label class="block font-semibold mb-1">WhatsApp Admin (628...)</label><input type="text" wire:model="brandSupportWa" class="noc-input w-full font-mono"></div>
+                    <div><label class="block font-semibold mb-1">Email Resmi</label><input type="email" wire:model="brandSupportEmail" class="noc-input w-full font-mono"></div>
+                </div>
+                <div><label class="block font-semibold mb-1">Target Internet Probe (pisahkan koma)</label><input type="text" wire:model="probeTargets" placeholder="1.1.1.1,8.8.8.8" class="noc-input w-full font-mono"></div>
+            </div>
+            <button type="submit" class="w-full py-2.5 rounded-xl bg-[#0F172A] hover:bg-slate-800 text-white font-bold cursor-pointer">Simpan Pengaturan TRINET</button>
         </form>
     </div>
 

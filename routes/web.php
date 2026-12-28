@@ -6,11 +6,13 @@ use App\Http\Controllers\Auth\PasswordResetController;
 use App\Http\Controllers\Auth\TwoFactorController;
 use App\Http\Controllers\BackupDownloadController;
 use App\Http\Controllers\HotspotExportController;
+use App\Http\Controllers\PublicSiteController;
 use App\Http\Controllers\SimulationModeController;
 use App\Livewire\Backups\BackupsManager;
 use App\Livewire\Bandwidth\BandwidthManager;
 use App\Livewire\Billing\BillingManager;
 use App\Livewire\Dashboard\Overview;
+use App\Livewire\Family\FamilyMembersManager;
 use App\Livewire\Finance\FinanceReports;
 use App\Livewire\Hotspot\HotspotActiveUsers;
 use App\Livewire\Hotspot\HotspotDashboard;
@@ -31,8 +33,10 @@ use App\Livewire\Network\DevicesManager;
 use App\Livewire\Network\TopologyView;
 use App\Livewire\Notifications\NotificationCenter;
 use App\Livewire\Portal\BuyVoucher;
+use App\Livewire\Portal\MemberPortal;
 use App\Livewire\Portal\OrderCheck;
 use App\Livewire\Pos\CashierPos;
+use App\Livewire\QoS\AntiLagQosCenter;
 use App\Livewire\Reseller\ResellerPortal;
 use App\Livewire\Router\RemoteActionsHistory;
 use App\Livewire\Router\RouterManagement;
@@ -46,10 +50,33 @@ use Illuminate\Support\Facades\Route;
 // Prometheus scrape endpoint (protected by PROMETHEUS_BEARER_TOKEN)
 Route::get('/metrics', PrometheusController::class)->name('prometheus.metrics');
 
-// Public Self-Service QRIS Voucher Portal (Rate Limited, Mobile-First)
+// ============================================================================
+// TRINET PUBLIC WEBSITE, KYC LEGAL PAGES, VOUCHER STORE & MEMBER PORTAL
+// Root domain (trinet.web.id) ALWAYS serves the public site (never redirects to admin login)
+// ============================================================================
+Route::get('/', function (\Illuminate\Http\Request $request, PublicSiteController $public) {
+    $nocHost = (string) config('netcontrol.hotspot.noc_subdomain', 'noc.trinet.web.id');
+    if (strcasecmp($request->getHost(), $nocHost) === 0) {
+        return redirect()->route('dashboard');
+    }
+
+    return $public->home();
+})->name('public.home');
+
+Route::get('/paket', [PublicSiteController::class, 'packages'])->name('public.packages');
+Route::get('/tentang', fn (PublicSiteController $c) => $c->legal('tentang'))->name('public.about');
+Route::get('/syarat-ketentuan', fn (PublicSiteController $c) => $c->legal('syarat-ketentuan'))->name('public.terms');
+Route::get('/kebijakan-privasi', fn (PublicSiteController $c) => $c->legal('kebijakan-privasi'))->name('public.privacy');
+Route::get('/kebijakan-pengembalian', fn (PublicSiteController $c) => $c->legal('kebijakan-pengembalian'))->name('public.refund');
+Route::get('/captive-portal', [PublicSiteController::class, 'captivePreview'])->name('public.captive');
+
+// Self-Service Voucher Store, Order Lookup & Member Portal (Rate Limited, Mobile-First)
 Route::middleware('throttle:60,1')->group(function () {
+    Route::get('/voucher', BuyVoucher::class)->name('portal.voucher');
     Route::get('/buy', BuyVoucher::class)->name('portal.buy');
-    Route::get('/order/check', OrderCheck::class)->name('portal.order-check');
+    Route::get('/cek-pesanan', OrderCheck::class)->name('portal.order-check');
+    Route::get('/order/check', OrderCheck::class)->name('portal.order-check.legacy');
+    Route::get('/member', MemberPortal::class)->name('portal.member');
 });
 
 // Authentication routes
@@ -70,9 +97,11 @@ Route::post('/logout', [AuthController::class, 'logout'])
     ->middleware('auth')
     ->name('logout');
 
-// Authenticated NOC & RT/RW Net Application Routes (RBAC + Active + Idle Session Timeout Protected)
+// ============================================================================
+// AUTHENTICATED TRINET NOC CONTROLLER (/admin or noc.trinet.web.id)
+// ============================================================================
 Route::middleware(['auth', 'active', 'idle.timeout'])->group(function () {
-    Route::get('/', Overview::class)
+    Route::get('/admin', Overview::class)
         ->middleware('permission:dashboard.view')
         ->name('dashboard');
 
@@ -81,6 +110,15 @@ Route::middleware(['auth', 'active', 'idle.timeout'])->group(function () {
     Route::post('/system/simulation-mode', [SimulationModeController::class, 'toggle'])
         ->middleware('permission:settings.manage')
         ->name('simulation.toggle');
+
+    // FAMILY MONTHLY MEMBERS & ANTI-LAG QoS
+    Route::get('/family', FamilyMembersManager::class)
+        ->middleware('permission:billing.manage')
+        ->name('family.index');
+
+    Route::get('/qos', AntiLagQosCenter::class)
+        ->middleware('permission:bandwidth.view')
+        ->name('qos.index');
 
     // NETWORK
     Route::get('/clients', ClientsManager::class)
@@ -171,7 +209,7 @@ Route::middleware(['auth', 'active', 'idle.timeout'])->group(function () {
             ->name('settings');
     });
 
-    // DEDICATED CASHIER POS (Lightweight Layout)
+    // DEDICATED CASHIER POS
     Route::get('/pos', CashierPos::class)
         ->middleware('permission:voucher.sell')
         ->name('pos.index');

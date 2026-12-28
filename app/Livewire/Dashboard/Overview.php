@@ -86,12 +86,27 @@ class Overview extends Component
         $unknownDevices = ClientDevice::query()->when(! $isSimulated, fn ($q) => $q->where('is_simulated', false))->where('is_known', false)->count();
 
         $ispDownloadMbps = $settings->ispDownloadMbps();
-        $ispUploadMbps = $settings->ispUploadMbps();
+        $ispUploadMbps = $settings->ispUploadMbps() ?? $ispDownloadMbps;
         $ispDownloadBps = max(1_000_000, $ispDownloadMbps * 1_000_000);
         $utilization = $wan ? round(min(100, ($wan->rx_bps / $ispDownloadBps) * 100), 1) : 0.0;
         $uploadUtilization = ($wan && $ispUploadMbps)
             ? round(min(100, ($wan->tx_bps / ($ispUploadMbps * 1_000_000)) * 100), 1)
-            : null;
+            : 0.0;
+
+        $todayStartUtc = now('Asia/Jakarta')->startOfDay()->utc();
+        $peakDownloadBps = (int) TrafficSample::query()
+            ->when($router, fn ($q) => $q->where('router_id', $router->id))
+            ->when(! $isSimulated, fn ($q) => $q->where('is_simulated', false))
+            ->where('sampled_at', '>=', $todayStartUtc)
+            ->max('download_bps');
+        $peakUploadBps = (int) TrafficSample::query()
+            ->when($router, fn ($q) => $q->where('router_id', $router->id))
+            ->when(! $isSimulated, fn ($q) => $q->where('is_simulated', false))
+            ->where('sampled_at', '>=', $todayStartUtc)
+            ->max('upload_bps');
+
+        $activeFamilyCount = \App\Models\FamilyMember::query()->whereIn('status', ['active', 'due_soon', 'grace_period'])->count();
+        $hotspotActiveCount = $router ? count($providers->forRouter($router)->getHotspotActiveUsers($router)) : 0;
 
         $trafficHistory = TrafficSample::query()
             ->when($router, fn ($q) => $q->where('router_id', $router->id))
@@ -178,6 +193,10 @@ class Overview extends Component
             'infraDevices' => $infraDevices,
             'utilization' => $utilization,
             'uploadUtilization' => $uploadUtilization,
+            'peakDownloadMbps' => Formatters::formatSpeedMbps(max($peakDownloadBps, (int) ($wan?->rx_bps ?? 0))),
+            'peakUploadMbps' => Formatters::formatSpeedMbps(max($peakUploadBps, (int) ($wan?->tx_bps ?? 0))),
+            'activeFamilyCount' => $activeFamilyCount,
+            'hotspotActiveCount' => $hotspotActiveCount,
             'totalClients' => $totalClients,
             'onlineClients' => $onlineClients,
             'offlineClients' => $offlineClients,

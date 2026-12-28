@@ -101,13 +101,22 @@ class NetworkMonitoringService
             }
         }
 
-        // Probe internet separately (only when router itself is reachable)
+        // Probe internet separately (only when router itself is reachable), honoring configurable probe targets
         if ($status->reachable) {
-            $probe = $provider->probeInternet($router, '1.1.1.1');
+            $rawTargets = (string) \App\Models\SystemSetting::getValue('monitoring.probe_targets', '1.1.1.1,8.8.8.8');
+            $targets = array_values(array_filter(array_map('trim', explode(',', $rawTargets)))) ?: ['1.1.1.1'];
+            $probe = null;
+            foreach ($targets as $targetHost) {
+                $probe = $provider->probeInternet($router, $targetHost);
+                if ($probe['reachable']) {
+                    break;
+                }
+            }
+            $probe = $probe ?? $provider->probeInternet($router, '1.1.1.1');
             LatencySample::query()->create([
                 'router_id' => $router->id,
                 'target_host' => $probe['target'],
-                'target_label' => 'Cloudflare DNS (Internet Probe)',
+                'target_label' => 'TRINET Internet Probe ('.$probe['target'].')',
                 'latency_ms' => $probe['latency_ms'],
                 'packet_loss_percent' => $probe['packet_loss_percent'],
                 'is_reachable' => $probe['reachable'],
