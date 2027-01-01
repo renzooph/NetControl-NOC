@@ -105,6 +105,8 @@ return [
         'enabled' => (bool) env('TELEGRAM_ENABLED', false),
         'bot_token' => env('TELEGRAM_BOT_TOKEN', ''),
         'chat_id' => env('TELEGRAM_CHAT_ID', ''),
+        'webhook_secret' => env('TELEGRAM_WEBHOOK_SECRET', ''),
+        'admin_chat_ids' => env('TELEGRAM_ADMIN_CHAT_IDS', ''),
         'api_base_url' => env('TELEGRAM_API_BASE_URL', 'https://api.telegram.org'),
     ],
 

@@ -184,9 +184,15 @@ class FamilyBillingService
             return $member;
         });
 
-        // Immediately restore normal Mbps profile on MikroTik!
+        // Immediately restore normal Mbps profile on MikroTik & send Telegram receipt to linked member!
         if ($member) {
             $this->syncMemberToRouter($member, $actor);
+
+            try {
+                app(\App\Services\Telegram\Handlers\FamilyMemberHandler::class)->sendPaidReceipt($invoice->fresh('member'));
+            } catch (\Throwable) {
+                // Safe ignore if Telegram bot unconfigured
+            }
 
             $this->notifications->notify('qris_paid', [
                 'order_code' => $invoice->invoice_number,
@@ -283,6 +289,10 @@ class FamilyBillingService
                 if ($member->status !== 'isolated') {
                     $this->isolateMember($member);
                     $isolated++;
+                    try {
+                        app(\App\Services\Telegram\Handlers\FamilyMemberHandler::class)->sendDueReminder($member, 'isolated');
+                    } catch (\Throwable) {
+                    }
                     $this->notifications->notify('router_offline', [
                         'router_name' => "ISOLIR OTOMATIS: {$member->family_name}",
                         'error' => "Lewat jatuh tempo {$due->format('d M Y')} (+{$grace} hari masa tenggang). Mode: {$member->isolation_mode}.",
@@ -297,12 +307,16 @@ class FamilyBillingService
                 if ($member->status !== 'grace_period') {
                     $member->forceFill(['status' => 'grace_period'])->save();
                     $graceMarked++;
+                    try {
+                        app(\App\Services\Telegram\Handlers\FamilyMemberHandler::class)->sendDueReminder($member, 'grace_period');
+                    } catch (\Throwable) {
+                    }
                 }
 
                 continue;
             }
 
-            // H-3 to H-0 -> Due Soon + Telegram Alert to Admin
+            // H-3 to H-0 -> Due Soon + Telegram Alert to Admin + Interactive Reminder to Linked Telegram Member
             if ($daysLeft <= 3) {
                 if ($member->status === 'active') {
                     $member->forceFill(['status' => 'due_soon'])->save();
@@ -316,6 +330,10 @@ class FamilyBillingService
                         'family_due_reminder',
                         "[TRINET TAGIHAN] {$label}: {$member->family_name} ({$member->access_code}) — ".Formatters::rupiah($member->monthly_price_idr)." (Tempo: {$due->format('d M Y')})"
                     );
+                    try {
+                        app(\App\Services\Telegram\Handlers\FamilyMemberHandler::class)->sendDueReminder($member, $daysLeft === 0 ? 'due_today' : 'due_soon');
+                    } catch (\Throwable) {
+                    }
                     $dueSoonNotified++;
                 }
             }

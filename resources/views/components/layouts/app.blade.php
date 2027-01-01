@@ -121,6 +121,7 @@
                         'BILLING & KEUANGAN' => [
                             ['route' => 'billing.index', 'label' => 'PPPoE & Billing Lain', 'icon' => 'credit-card', 'badge' => null, 'perm' => 'billing.manage'],
                             ['route' => 'finance.index', 'label' => 'Keuangan & Profit', 'icon' => 'trending-up', 'badge' => null, 'perm' => 'reports.view'],
+                            ['route' => 'telegram.index', 'label' => 'Telegram Bot', 'icon' => 'send', 'badge' => null, 'perm' => 'settings.manage'],
                             ['route' => 'notifications.index', 'label' => 'Notifikasi', 'icon' => 'message-square', 'badge' => null, 'perm' => 'settings.manage'],
                         ],
                         'NETWORK & QoS' => [

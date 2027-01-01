@@ -26,8 +26,23 @@ class MemberPortal extends Component
 
     public ?array $paymentResult = null;
 
-    public function mount(): void
+    public function mount(?string $code = null, ?string $token = null): void
     {
+        if ($code && $token) {
+            $member = FamilyMember::query()
+                ->whereRaw('UPPER(access_code) = ?', [strtoupper(trim($code))])
+                ->first();
+
+            if ($member && $member->verifyDirectToken($token)) {
+                $this->memberId = $member->id;
+                session(['trinet_member_id' => $member->id]);
+
+                return;
+            }
+
+            $this->errorMessage = 'Tautan akses langsung tidak valid atau sudah kedaluwarsa.';
+        }
+
         $savedId = session('trinet_member_id');
         if ($savedId && FamilyMember::query()->whereKey($savedId)->exists()) {
             $this->memberId = (int) $savedId;
@@ -92,6 +107,22 @@ class MemberPortal extends Component
         $invoice = FamilyInvoice::query()
             ->where('family_member_id', $this->memberId)
             ->findOrFail($invoiceId);
+
+        $this->paymentResult = $billing->createInvoicePaymentSession($invoice);
+    }
+
+    public function payEarlyNow(FamilyBillingService $billing): void
+    {
+        if (! $this->memberId) {
+            return;
+        }
+
+        $member = FamilyMember::query()->findOrFail($this->memberId);
+        $invoice = FamilyInvoice::query()
+            ->where('family_member_id', $member->id)
+            ->whereIn('status', ['unpaid', 'overdue'])
+            ->latest('id')
+            ->first() ?? $billing->generateInvoice($member);
 
         $this->paymentResult = $billing->createInvoicePaymentSession($invoice);
     }

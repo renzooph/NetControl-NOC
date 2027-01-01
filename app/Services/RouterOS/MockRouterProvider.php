@@ -538,6 +538,24 @@ RSC;
             ])->all();
     }
 
+    public function getPppActiveConnections(Router $router): array
+    {
+        return \App\Models\FamilyMember::query()
+            ->where('connection_mode', 'pppoe')
+            ->whereIn('status', ['active', 'due_soon', 'grace_period'])
+            ->get()
+            ->values()
+            ->map(fn ($m, $idx) => [
+                'id' => '*SIMPPPA'.$m->id,
+                'name' => $m->access_code,
+                'service' => 'pppoe',
+                'caller_id' => sprintf('D4:CA:6D:00:%02X:%02X', ($m->id >> 8) & 0xFF, $m->id & 0xFF),
+                'address' => '10.10.20.'.(10 + ($idx % 200)),
+                'uptime' => '2d 04:15:30',
+                'is_simulated' => true,
+            ])->all();
+    }
+
     public function syncPppSecret(Router $router, array $secretSpec, ?string $mikrotikId = null): RemoteActionResultDTO
     {
         $name = (string) ($secretSpec['username'] ?? 'pppoe-user');

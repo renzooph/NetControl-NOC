@@ -12,11 +12,12 @@ window.formatMbps = (bps, decimals = 2) => {
     return `${(num / 1_000_000).toFixed(decimals)} Mbps`;
 };
 
-window.renderQrCanvas = (canvas, text) => {
+window.renderQrCanvas = (canvas, text, width = 156) => {
     if (!canvas || !text) return;
     QRCode.toCanvas(canvas, text, {
-        width: 156,
-        margin: 1,
+        width,
+        margin: width >= 200 ? 2 : 1,
+        errorCorrectionLevel: 'M',
         color: { dark: '#0F172A', light: '#FFFFFF' },
     }).catch(() => {});
 };

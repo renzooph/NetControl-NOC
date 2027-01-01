@@ -1,4 +1,62 @@
-<div class="space-y-6 text-xs">
+<div class="space-y-6 text-xs" x-data="{
+    qrModal: false, qrCopied: false,
+    qrMember: { name: '', code: '', address: '', url: '' },
+    openQr(ds) {
+        this.qrMember = {
+            name: ds.name ? ds.name : '',
+            code: ds.code ? ds.code : '',
+            address: ds.address ? ds.address : '-',
+            url: ds.url ? ds.url : ''
+        };
+        this.qrCopied = false; this.qrModal = true;
+        this.$nextTick(() => this.drawPreview());
+    },
+    drawPreview() {
+        if (!this.qrMember.url) return;
+        if (window.renderQrCanvas && this.$refs.stickerQrCanvas) {
+            window.renderQrCanvas(this.$refs.stickerQrCanvas, this.qrMember.url, 360);
+        } else {
+            setTimeout(() => this.drawPreview(), 120);
+        }
+    },
+    copyQrLink() {
+        if (!this.qrMember.url) return;
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(this.qrMember.url).then(() => {
+                this.qrCopied = true;
+                setTimeout(() => this.qrCopied = false, 2000);
+            }).catch(() => {});
+        }
+    },
+    downloadQrOnly() {
+        const c = this.$refs.stickerQrCanvas; if (!c) return;
+        const a = document.createElement('a');
+        a.download = 'qr-' + (this.qrMember.code ? this.qrMember.code : 'member') + '.png';
+        a.href = c.toDataURL('image/png'); a.click();
+    },
+    downloadSticker() {
+        const src = this.$refs.stickerQrCanvas; if (!src) return;
+        const w = 600, h = 780, out = document.createElement('canvas');
+        out.width = w; out.height = h;
+        const ctx = out.getContext('2d');
+        ctx.fillStyle = '#FFFFFF'; ctx.fillRect(0, 0, w, h);
+        ctx.strokeStyle = '#0F172A'; ctx.lineWidth = 10; ctx.strokeRect(14, 14, w - 28, h - 28);
+        ctx.fillStyle = '#0F172A'; ctx.fillRect(14, 14, w - 28, 118);
+        ctx.fillStyle = '#FFFFFF'; ctx.textAlign = 'center';
+        ctx.font = 'bold 34px sans-serif'; ctx.fillText('TRINET WiFi', w / 2, 66);
+        ctx.fillStyle = '#94A3B8'; ctx.font = 'bold 16px sans-serif'; ctx.fillText('PORTAL STATUS & TAGIHAN KELUARGA', w / 2, 104);
+        ctx.imageSmoothingEnabled = false; ctx.drawImage(src, 110, 156, 380, 380);
+        ctx.fillStyle = '#0F172A'; ctx.font = 'bold 30px sans-serif'; ctx.fillText(this.qrMember.name.slice(0, 28), w / 2, 588);
+        const sub = this.qrMember.address && this.qrMember.address !== '-' ? this.qrMember.code + ' - ' + this.qrMember.address.slice(0, 22) : this.qrMember.code;
+        ctx.fillStyle = '#0284C7'; ctx.font = 'bold 24px monospace'; ctx.fillText(sub, w / 2, 632);
+        ctx.fillStyle = '#475569'; ctx.font = '19px sans-serif';
+        ctx.fillText('Scan QR ini dengan kamera HP untuk', w / 2, 690);
+        ctx.fillText('cek status WiFi & bayar tagihan bulanan', w / 2, 720);
+        const a = document.createElement('a');
+        a.download = 'stiker-router-' + (this.qrMember.code ? this.qrMember.code : 'member') + '.png';
+        a.href = out.toDataURL('image/png'); a.click();
+    }
+}">
     <div class="flex flex-wrap items-center justify-between gap-3">
         <div>
             <h2 class="text-lg font-extrabold text-slate-900 dark:text-white">Member Keluarga & Tagihan Bulanan (Tempo Fleksibel)</h2>
@@ -89,6 +147,7 @@
                             @if ($m->phone_wa)
                                 <a href="{{ $billingService->buildWhatsappReminderUrl($m) }}" target="_blank" class="px-2 py-1 rounded-lg bg-sky-500/12 text-sky-700 dark:text-sky-300 font-semibold">WA</a>
                             @endif
+                            <button type="button" data-name="{{ $m->family_name }}" data-code="{{ $m->access_code }}" data-address="{{ $m->address_note ?: '-' }}" data-url="{{ $m->directPortalUrl() }}" @click="openQr($el.dataset)" class="px-2 py-1 rounded-lg bg-indigo-500/12 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-500/20 font-semibold cursor-pointer">QR</button>
                             <button type="button" wire:click="syncMember({{ $m->id }})" class="text-sky-600 hover:underline font-semibold cursor-pointer">Sync</button>
                             <button type="button" wire:click="openEdit({{ $m->id }})" class="text-slate-600 dark:text-slate-300 hover:underline font-semibold cursor-pointer">Edit</button>
                             @if ($m->status !== 'isolated')
@@ -184,4 +243,43 @@
             </form>
         </div>
     @endif
+
+    <div x-show="qrModal" style="display: none;" @keydown.escape.window="qrModal = false"
+         class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs">
+        <div @click.away="qrModal = false" class="w-full max-w-md rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 p-5 shadow-xl space-y-4">
+            <div class="flex items-center justify-between">
+                <div>
+                    <h3 class="text-sm font-extrabold text-slate-900 dark:text-white">Link & Stiker QR Router</h3>
+                    <p class="text-[11px] text-slate-500">Tempel di bodi router agar pelanggan scan & langsung bayar.</p>
+                </div>
+                <button type="button" @click="qrModal = false" class="text-slate-400 hover:text-slate-700 text-base font-bold cursor-pointer">&times;</button>
+            </div>
+            <div class="rounded-2xl border-2 border-slate-900 bg-white p-4 text-center space-y-2">
+                <div class="rounded-lg bg-slate-900 text-white py-2 px-3">
+                    <div class="text-sm font-extrabold tracking-wide">TRINET WiFi</div>
+                    <div class="text-[10px] text-slate-300 uppercase tracking-wider">Portal Status & Tagihan</div>
+                </div>
+                <div class="py-1 flex justify-center" wire:ignore>
+                    <canvas x-ref="stickerQrCanvas" width="360" height="360" class="w-48 h-48 rounded-lg"></canvas>
+                </div>
+                <div class="text-sm font-extrabold text-slate-900" x-text="qrMember.name"></div>
+                <div class="text-xs font-mono font-bold text-sky-600" x-text="qrMember.code + (qrMember.address && qrMember.address !== '-' ? ' - ' + qrMember.address : '')"></div>
+                <div class="text-[11px] text-slate-500">Scan QR dengan kamera HP untuk cek status & bayar tagihan</div>
+            </div>
+            <div class="space-y-1.5">
+                <label class="block text-[11px] font-semibold text-slate-600 dark:text-slate-300">Link Khusus Pelanggan (Auto-Login)</label>
+                <div class="flex gap-2">
+                    <input type="text" readonly :value="qrMember.url" class="noc-input flex-1 font-mono text-[11px]">
+                    <button type="button" @click="copyQrLink()" class="px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold cursor-pointer whitespace-nowrap" x-text="qrCopied ? 'Tersalin!' : 'Salin'"></button>
+                </div>
+            </div>
+            <div class="grid grid-cols-2 gap-2 pt-1">
+                <button type="button" @click="downloadSticker()" class="px-3 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold cursor-pointer">Download Stiker PNG</button>
+                <button type="button" @click="downloadQrOnly()" class="px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-bold cursor-pointer">Download QR Polos</button>
+            </div>
+            <div class="text-center">
+                <a :href="qrMember.url" target="_blank" class="text-[11px] font-semibold text-sky-600 hover:underline">Buka & Tes Link di Tab Baru &rarr;</a>
+            </div>
+        </div>
+    </div>
 </div>

@@ -65,8 +65,9 @@ class TelegramNotificationService
     public function dispatch(NotificationChannel $channel, string $message, string $eventType, ?Alert $alert = null): NotificationLog
     {
         $config = $channel->getConfig();
-        $botToken = $config['bot_token'] ?? config('netcontrol.telegram.bot_token');
-        $chatId = $config['chat_id'] ?? config('netcontrol.telegram.chat_id');
+        $tgCfg = app(\App\Services\Telegram\TelegramConfigService::class);
+        $botToken = ($config['bot_token'] ?? '') ?: $tgCfg->botToken();
+        $chatId = ($config['chat_id'] ?? '') ?: ($tgCfg->adminChatIds()[0] ?? config('netcontrol.telegram.chat_id'));
 
         if (! $botToken || ! $chatId) {
             return NotificationLog::query()->create([

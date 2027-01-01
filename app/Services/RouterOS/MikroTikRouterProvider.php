@@ -955,6 +955,25 @@ class MikroTikRouterProvider implements RouterProviderInterface
         return $this->client($router, false)->get('/ppp/secret')->throw()->json() ?? [];
     }
 
+    public function getPppActiveConnections(Router $router): array
+    {
+        try {
+            $rows = $this->client($router, false)->get('/ppp/active')->throw()->json() ?? [];
+
+            return collect($rows)->map(fn ($row) => [
+                'id' => $row['.id'] ?? null,
+                'name' => $row['name'] ?? '',
+                'service' => $row['service'] ?? 'pppoe',
+                'caller_id' => $row['caller-id'] ?? null,
+                'address' => $row['address'] ?? null,
+                'uptime' => $row['uptime'] ?? '0s',
+                'is_simulated' => false,
+            ])->all();
+        } catch (Throwable) {
+            return [];
+        }
+    }
+
     public function syncPppSecret(Router $router, array $secretSpec, ?string $mikrotikId = null): RemoteActionResultDTO
     {
         try {

@@ -2,8 +2,16 @@
 
 use App\Http\Controllers\Api\ApiController;
 use App\Http\Controllers\Api\PaymentWebhookController;
+use App\Http\Controllers\Api\TelegramWebhookController;
 use App\Http\Controllers\Api\TrinetApiController;
+use Illuminate\Foundation\Http\Middleware\ValidateCsrfToken;
 use Illuminate\Support\Facades\Route;
+
+// Telegram Bot Webhook (X-Telegram-Bot-Api-Secret-Token verified, CSRF exempt)
+Route::post('/telegram/webhook', TelegramWebhookController::class)
+    ->withoutMiddleware([ValidateCsrfToken::class])
+    ->middleware('throttle:180,1')
+    ->name('api.telegram.webhook');
 
 Route::prefix('v1')->group(function () {
     Route::get('/health', [ApiController::class, 'health'])->name('api.health');

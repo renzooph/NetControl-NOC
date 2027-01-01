@@ -124,6 +124,9 @@ interface RouterProviderInterface
     /** @return array<int, array<string, mixed>> */
     public function getPppSecrets(Router $router): array;
 
+    /** @return array<int, array<string, mixed>> */
+    public function getPppActiveConnections(Router $router): array;
+
     public function syncPppSecret(Router $router, array $secretSpec, ?string $mikrotikId = null): RemoteActionResultDTO;
 
     public function setPppSecretDisabled(Router $router, string $mikrotikId, bool $disabled): RemoteActionResultDTO;

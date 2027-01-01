@@ -41,6 +41,7 @@ use App\Livewire\Reseller\ResellerPortal;
 use App\Livewire\Router\RemoteActionsHistory;
 use App\Livewire\Router\RouterManagement;
 use App\Livewire\Settings\PaymentGatewaysSettings;
+use App\Livewire\Settings\TelegramBotManager;
 use App\Livewire\System\AuditLogsView;
 use App\Livewire\System\ProfileSecurity;
 use App\Livewire\System\SettingsManager;
@@ -77,6 +78,7 @@ Route::middleware('throttle:60,1')->group(function () {
     Route::get('/cek-pesanan', OrderCheck::class)->name('portal.order-check');
     Route::get('/order/check', OrderCheck::class)->name('portal.order-check.legacy');
     Route::get('/member', MemberPortal::class)->name('portal.member');
+    Route::get('/m/{code}/{token}', MemberPortal::class)->name('portal.member.direct');
 });
 
 // Authentication routes
@@ -235,6 +237,10 @@ Route::middleware(['auth', 'active', 'idle.timeout'])->group(function () {
     Route::get('/notifications', NotificationCenter::class)
         ->middleware('permission:settings.manage')
         ->name('notifications.index');
+
+    Route::get('/telegram-bot', TelegramBotManager::class)
+        ->middleware('permission:settings.manage')
+        ->name('telegram.index');
 
     // MANAGEMENT
     Route::get('/router', RouterManagement::class)

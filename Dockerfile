@@ -13,8 +13,10 @@ FROM php:8.3-fpm-alpine AS app
 
 RUN apk add --no-cache \
     bash curl git icu-dev libpq-dev libzip-dev oniguruma-dev \
+    freetype-dev libjpeg-turbo-dev libpng-dev \
     linux-headers $PHPIZE_DEPS \
-    && docker-php-ext-install pdo_pgsql pgsql mbstring intl zip bcmath pcntl opcache \
+    && docker-php-ext-configure gd --with-freetype --with-jpeg \
+    && docker-php-ext-install pdo_pgsql pgsql mbstring intl zip bcmath pcntl opcache gd \
     && pecl install redis \
     && docker-php-ext-enable redis \
     && apk del $PHPIZE_DEPS

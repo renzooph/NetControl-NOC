@@ -102,4 +102,32 @@ class FamilyMember extends Model
 
         return (int) now('Asia/Jakarta')->startOfDay()->diffInDays($this->next_due_date->copy()->startOfDay(), false);
     }
+
+    public function directAccessToken(): string
+    {
+        return substr(hash_hmac('sha256', 'trinet-member:'.$this->id.':'.strtoupper($this->access_code), (string) config('app.key')), 0, 16);
+    }
+
+    public function verifyDirectToken(string $token): bool
+    {
+        $token = trim($token);
+        if ($token === '') {
+            return false;
+        }
+
+        return hash_equals($this->directAccessToken(), $token);
+    }
+
+    public function directPortalUrl(): string
+    {
+        return rtrim((string) config('app.url', 'https://trinet.web.id'), '/')
+            .'/m/'.rawurlencode($this->access_code).'/'.$this->directAccessToken();
+    }
+
+    public function telegramDeepLink(string $botUsername): string
+    {
+        $username = ltrim(trim($botUsername), '@');
+
+        return "https://t.me/{$username}?start=m_{$this->access_code}_{$this->directAccessToken()}";
+    }
 }

@@ -477,6 +477,13 @@ class QrisCheckoutService
                 ])->save();
             });
 
+            // Auto-deliver voucher to Telegram buyer if order originated from Telegram Bot
+            try {
+                app(\App\Services\Telegram\Handlers\CustomerVoucherHandler::class)->notifyBuyerOrderFulfilled($claimed->fresh(['profile', 'items.voucher']));
+            } catch (Throwable) {
+                // Never break fulfillment if Telegram delivery fails
+            }
+
             if ($claimed->customer_whatsapp) {
                 $firstVoucher = $vouchers->first();
                 $this->notifications->notify('voucher_sold', [

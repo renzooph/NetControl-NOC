@@ -43,6 +43,48 @@ Artisan::command('trinet:billing-check', function (FamilyBillingService $billing
     $this->info("TRINET Family Billing Cycle: invoices={$res['invoices_generated']}, due_soon={$res['due_soon_notified']}, grace={$res['grace_marked']}, isolated={$res['isolated']}");
 })->purpose('Run daily TRINET Family Member due-date, invoice, reminder, and soft-isolation checks');
 
+Artisan::command('telegram:setup-webhook', function (\App\Services\Telegram\TelegramBotService $bot, \App\Services\Telegram\TelegramConfigService $cfg) {
+    if (! $cfg->hasBotToken()) {
+        $this->error('Telegram Bot Token belum dikonfigurasi (isi di Dashboard NOC → Telegram Bot atau .env TELEGRAM_BOT_TOKEN).');
+
+        return 1;
+    }
+
+    $res = $bot->setupWebhookAndCommands();
+    if ($res['ok']) {
+        $this->info('Webhook Telegram berhasil didaftarkan: '.$res['webhook_url']);
+        $this->info('Menu commands (/start, /menu, /beli, /cek, /member, /admin) & tombol Mini App berhasil disinkronkan.');
+
+        return 0;
+    }
+
+    $this->error('Gagal mengatur webhook: '.($res['webhook']['description'] ?? 'Unknown error'));
+
+    return 1;
+})->purpose('Register TRINET Telegram Bot webhook, secret token, slash commands, and Mini App button');
+
+Artisan::command('telegram:webhook-info', function (\App\Services\Telegram\TelegramApiClient $api, \App\Services\Telegram\TelegramConfigService $cfg) {
+    if (! $cfg->hasBotToken()) {
+        $this->error('Telegram Bot Token belum dikonfigurasi.');
+
+        return 1;
+    }
+
+    $info = $api->getWebhookInfo();
+    if (empty($info['ok'])) {
+        $this->error('Gagal mengambil webhook info: '.($info['description'] ?? 'Unknown error'));
+
+        return 1;
+    }
+
+    $r = $info['result'] ?? [];
+    $this->info('URL: '.($r['url'] ?? '(kosong)'));
+    $this->info('Pending updates: '.($r['pending_update_count'] ?? 0));
+    $this->info('Last error: '.($r['last_error_message'] ?? 'Tidak ada'));
+
+    return 0;
+})->purpose('Check active TRINET Telegram Bot webhook status and pending update count');
+
 Artisan::command('noc:poll', function (NetworkMonitoringService $monitoring) {
     $routers = Router::query()->get();
     if ($routers->isEmpty()) {

@@ -102,22 +102,120 @@
                 <div class="text-center space-y-4">
                     <p class="text-xs text-slate-600">Scan QRIS menggunakan BCA, BRI, Mandiri, BNI, Dana, OVO, GoPay, atau ShopeePay.</p>
                     <div class="inline-block bg-white p-4 rounded-2xl border border-slate-200 shadow-xs">
-                        @if ($activeOrder->qris_image_url && ! str_contains($activeOrder->qris_image_url, 'http'))
-                            <img src="{{ $activeOrder->qris_image_url }}" alt="QRIS Payment" class="w-52 h-52 mx-auto">
+                        @if (! empty($activeOrder->qris_payload))
+                            <div
+                                wire:key="voucher-qris-{{ $activeOrder->order_code }}-{{ md5((string) $activeOrder->qris_payload) }}"
+                                x-data="{
+                                    payload: @js($activeOrder->qris_payload),
+                                    draw() {
+                                        if (!this.payload) return;
+                                        if (window.renderQrCanvas) {
+                                            window.renderQrCanvas(this.$refs.qrCanvas, this.payload, 224);
+                                        } else {
+                                            setTimeout(() => this.draw(), 120);
+                                        }
+                                    }
+                                }"
+                                x-init="$nextTick(() => draw())"
+                                class="flex flex-col items-center"
+                            >
+                                <div wire:ignore>
+                                    <canvas x-ref="qrCanvas" width="224" height="224" class="mx-auto rounded-lg"></canvas>
+                                </div>
+                                <div class="mt-2 font-mono text-sm font-black text-sky-700">{{ \App\Support\Formatters::rupiah($activeOrder->amount_idr) }}</div>
+                                <div class="text-[10px] font-semibold uppercase tracking-wider text-slate-400">QRIS Dinamis · Nominal Otomatis</div>
+                            </div>
+                        @elseif (! empty($activeOrder->qris_image_url))
+                            <img src="{{ $activeOrder->qris_image_url }}" alt="QRIS Payment" class="w-56 h-56 mx-auto object-contain">
                         @else
                             <div class="w-52 h-52 flex flex-col items-center justify-center border border-dashed border-slate-300 rounded-xl p-3 bg-slate-50">
                                 <div class="text-xs font-extrabold uppercase tracking-wider text-slate-900">QRIS {{ strtoupper($activeOrder->gateway?->provider ?? 'TRINET') }}</div>
-                                <div class="text-[10px] font-mono text-slate-500 break-all mt-2 line-clamp-5">{{ $activeOrder->qris_payload }}</div>
                                 <div class="mt-3 font-mono text-sm font-black text-sky-700">{{ \App\Support\Formatters::rupiah($activeOrder->amount_idr) }}</div>
                             </div>
                         @endif
                     </div>
 
-                    <div class="text-xs text-slate-500">
-                        Batas bayar: <strong class="font-mono text-slate-900">{{ \App\Support\Formatters::jakartaTime($activeOrder->expires_at, 'H:i:s') }}</strong>
+                    @php
+                        $remainingSeconds = $activeOrder->expires_at
+                            ? max(0, $activeOrder->expires_at->timestamp - now()->timestamp)
+                            : 0;
+                        $isManualQris = ($activeOrder->gateway?->provider ?? '') === 'manual_qris';
+                        $waNumber = preg_replace('/\D+/', '', (string) ($supportWa ?? ''));
+                        if (str_starts_with($waNumber, '0')) {
+                            $waNumber = '62'.substr($waNumber, 1);
+                        }
+                        $orderPin = ($lookupPin) ?: '-';
+                        $orderQty = (int) ($activeOrder->quantity ?? 1);
+                        $orderPkg = $activeOrder->profile?->name ?? 'Voucher Hotspot';
+                        $orderAmountText = \App\Support\Formatters::rupiah($activeOrder->amount_idr);
+                        $waMessage = "Halo Admin TRINET, saya sudah bayar QRIS untuk pembelian voucher:\n\n"
+                            . "- Order ID: {$activeOrder->order_code}\n"
+                            . "- PIN Pesanan: {$orderPin}\n"
+                            . "- Paket: {$orderPkg} ({$orderQty}x)\n"
+                            . "- Total Bayar: {$orderAmountText}\n"
+                            . "- Metode: QRIS Dinamis\n\n"
+                            . "Berikut saya lampirkan bukti pembayarannya. Mohon konfirmasi ya, terima kasih.";
+                        $waConfirmUrl = $waNumber !== '' ? 'https://wa.me/'.$waNumber.'?text='.rawurlencode($waMessage) : null;
+                    @endphp
+
+                    <div
+                        wire:key="order-countdown-{{ $activeOrder->order_code }}"
+                        wire:ignore
+                        x-data="{
+                            deadline: Date.now() + ({{ $remainingSeconds }} * 1000),
+                            remainingSec: {{ $remainingSeconds }},
+                            expiredTriggered: false,
+                            timer: null,
+                            init() {
+                                this.tick();
+                                this.timer = setInterval(() => this.tick(), 1000);
+                            },
+                            destroy() {
+                                if (this.timer) clearInterval(this.timer);
+                            },
+                            tick() {
+                                const diff = Math.max(0, Math.ceil((this.deadline - Date.now()) / 1000));
+                                this.remainingSec = diff;
+                                if (diff === 0 && !this.expiredTriggered) {
+                                    this.expiredTriggered = true;
+                                    if (this.timer) clearInterval(this.timer);
+                                    if (this.$wire && typeof this.$wire.checkPaymentStatus === 'function') {
+                                        this.$wire.checkPaymentStatus();
+                                    }
+                                }
+                            },
+                            formatted() {
+                                const m = String(Math.floor(this.remainingSec / 60)).padStart(2, '0');
+                                const s = String(this.remainingSec % 60).padStart(2, '0');
+                                return `${m}:${s}`;
+                            }
+                        }"
+                        class="space-y-1"
+                    >
+                        <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full border text-xs font-semibold"
+                             :class="remainingSec === 0 ? 'bg-rose-50 border-rose-200 text-rose-700' : (remainingSec <= 180 ? 'bg-amber-50 border-amber-200 text-amber-700' : 'bg-slate-50 border-slate-200 text-slate-700')">
+                            <span x-text="remainingSec > 0 ? 'Sisa waktu bayar:' : 'Waktu pembayaran habis'"></span>
+                            <span x-show="remainingSec > 0" x-text="formatted()" class="font-mono font-extrabold"></span>
+                        </div>
+                        <div class="text-[11px] text-slate-400">
+                            Batas bayar: <strong class="font-mono text-slate-600">{{ \App\Support\Formatters::jakartaTime($activeOrder->expires_at, 'H:i:s') }}</strong>
+                        </div>
                     </div>
 
+                    @if ($isManualQris && $waConfirmUrl)
+                        <div class="max-w-md mx-auto rounded-xl bg-emerald-50 border border-emerald-200 p-3 text-xs text-emerald-900 space-y-1">
+                            <div class="font-bold">Sudah selesai transfer QRIS?</div>
+                            <p class="text-[11px] text-emerald-800">Klik tombol WhatsApp di bawah — Order ID, PIN, dan detail paket sudah terisi otomatis. Kamu tinggal lampirkan bukti bayar lalu kirim.</p>
+                        </div>
+                    @endif
+
                     <div class="flex flex-wrap items-center justify-center gap-2.5 pt-2">
+                        @if ($isManualQris && $waConfirmUrl)
+                            <a href="{{ $waConfirmUrl }}" target="_blank" rel="noopener noreferrer"
+                               class="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs transition">
+                                Konfirmasi Pembayaran via WhatsApp &rarr;
+                            </a>
+                        @endif
                         <button type="button" wire:click="checkPaymentStatus" class="px-5 py-2.5 rounded-xl bg-[#0F172A] hover:bg-slate-800 text-white text-xs font-bold cursor-pointer">
                             Cek Status Pembayaran
                         </button>

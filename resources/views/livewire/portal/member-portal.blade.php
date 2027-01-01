@@ -65,9 +65,23 @@
                 <div class="text-[11px] text-slate-500 mt-0.5 truncate">{{ $member->package?->name ?? 'Custom Plan' }}</div>
             </div>
             <div class="rounded-2xl border border-slate-200 bg-white p-4">
-                <div class="text-[11px] font-semibold text-slate-500">Perangkat Aktif</div>
-                <div class="font-mono text-lg font-extrabold text-slate-900 mt-1">{{ $activeDevices }} / {{ $member->max_devices }}</div>
-                <div class="text-[11px] text-slate-500 mt-0.5">{{ $member->mac_cookie_enabled ? 'MAC Cookie Aktif' : 'Login Manual' }}</div>
+                @if ($member->connection_mode === 'pppoe')
+                    <div class="text-[11px] font-semibold text-slate-500">Status Router PPPoE</div>
+                    <div class="font-mono text-lg font-extrabold {{ ($pppSession['online'] ?? false) ? 'text-emerald-600' : 'text-rose-600' }} mt-1">
+                        {{ ($pppSession['online'] ?? false) ? 'Online' : 'Offline' }}
+                    </div>
+                    <div class="text-[11px] text-slate-500 mt-0.5 truncate">
+                        @if ($pppSession['online'] ?? false)
+                            IP {{ $pppSession['address'] ?? '-' }} · Uptime {{ $pppSession['uptime'] ?? '-' }}
+                        @else
+                            Router rumah tidak terhubung
+                        @endif
+                    </div>
+                @else
+                    <div class="text-[11px] font-semibold text-slate-500">Perangkat Aktif</div>
+                    <div class="font-mono text-lg font-extrabold text-slate-900 mt-1">{{ $activeDevices }} / {{ $member->max_devices }}</div>
+                    <div class="text-[11px] text-slate-500 mt-0.5">{{ $member->mac_cookie_enabled ? 'MAC Cookie Aktif' : 'Login Manual' }}</div>
+                @endif
             </div>
             <div class="rounded-2xl border border-slate-200 bg-white p-4">
                 <div class="text-[11px] font-semibold text-slate-500">Tagihan Bulanan</div>
@@ -105,11 +119,65 @@
                 </div>
             </div>
         @endif
+        @if (! $openInvoice)
+            <div class="rounded-2xl border border-slate-200 bg-white p-5 flex flex-wrap items-center justify-between gap-3">
+                <div>
+                    <div class="text-sm font-bold text-slate-900">Ingin Bayar Tagihan Lebih Awal?</div>
+                    <p class="text-xs text-slate-500 mt-0.5">Langsung tampilkan QRIS Dinamis untuk jatuh tempo {{ $member->next_due_date?->format('d M Y') ?? 'berikutnya' }} ({{ \App\Support\Formatters::rupiah($member->monthly_price_idr) }}).</p>
+                </div>
+                <button type="button" wire:click="payEarlyNow" class="px-5 py-2.5 rounded-xl bg-[#0F172A] hover:bg-slate-800 text-white text-xs font-bold cursor-pointer">
+                    Bayar via QRIS Sekarang &rarr;
+                </button>
+            </div>
+        @endif
 
         @if ($paymentResult)
-            <div class="rounded-2xl border border-slate-200 bg-white p-5 space-y-2 text-xs">
+            <div class="rounded-2xl border border-slate-200 bg-white p-5 space-y-3 text-xs">
                 <div class="font-bold text-slate-900">Informasi Pembayaran</div>
                 <p class="text-slate-600">{{ $paymentResult['message'] ?? 'Sesi pembayaran berhasil dibuat.' }}</p>
+                @if (! empty($paymentResult['qris_payload']))
+                    <div
+                        wire:key="member-qris-{{ md5((string) $paymentResult['qris_payload']) }}"
+                        x-data="{
+                            payload: @js($paymentResult['qris_payload']),
+                            draw() {
+                                if (!this.payload) return;
+                                if (window.renderQrCanvas) {
+                                    window.renderQrCanvas(this.$refs.qrCanvas, this.payload, 224);
+                                } else {
+                                    setTimeout(() => this.draw(), 120);
+                                }
+                            }
+                        }"
+                        x-init="$nextTick(() => draw())"
+                        class="flex flex-col items-center p-4 rounded-xl border border-slate-200 bg-slate-50"
+                    >
+                        <div wire:ignore>
+                            <canvas x-ref="qrCanvas" width="224" height="224" class="mx-auto rounded-lg bg-white p-1"></canvas>
+                        </div>
+                        @if (! empty($paymentResult['amount_idr']))
+                            <div class="mt-2 font-mono text-sm font-black text-sky-700">{{ \App\Support\Formatters::rupiah($paymentResult['amount_idr']) }}</div>
+                        @endif
+                        <div class="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Scan QRIS (Nominal Terisi Otomatis)</div>
+                        @if (($paymentResult['provider'] ?? '') === 'manual_qris' && ! empty($supportWa))
+                            @php
+                                $invRef = $paymentResult['gateway_reference'] ?? ($openInvoice?->invoice_number ?? $member->access_code);
+                                $invAmt = \App\Support\Formatters::rupiah((int) ($paymentResult['amount_idr'] ?? $member->monthly_price_idr));
+                                $memberWaText = "Halo Admin TRINET, saya sudah bayar QRIS tagihan bulanan:\n\n"
+                                    . "- Keluarga: {$member->family_name}\n"
+                                    . "- Kode Akses: {$member->access_code}\n"
+                                    . "- Ref Tagihan: {$invRef}\n"
+                                    . "- Total Bayar: {$invAmt}\n\n"
+                                    . "Berikut saya lampirkan bukti pembayarannya. Mohon konfirmasi ya, terima kasih.";
+                            @endphp
+                            <a href="https://wa.me/{{ $supportWa }}?text={{ rawurlencode($memberWaText) }}"
+                               target="_blank" rel="noopener noreferrer"
+                               class="mt-3 inline-flex items-center justify-center px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs transition">
+                                Konfirmasi Pembayaran via WhatsApp &rarr;
+                            </a>
+                        @endif
+                    </div>
+                @endif
                 @if (! empty($paymentResult['payment_url']))
                     <a href="{{ $paymentResult['payment_url'] }}" target="_blank" class="inline-block mt-1 px-4 py-2 rounded-xl bg-sky-600 text-white font-bold">Lanjutkan ke Halaman Pembayaran &rarr;</a>
                 @elseif (! empty($paymentResult['whatsapp_url']))
