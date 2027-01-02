@@ -74,7 +74,7 @@ class BuyVoucher extends Component
         }
     }
 
-    public function checkPaymentStatus(QrisCheckoutService $checkout, PaymentGatewayManager $gateways): void
+    public function checkOrderStatus(QrisCheckoutService $checkout): void
     {
         if (! $this->activeOrderId) {
             return;
@@ -85,33 +85,13 @@ class BuyVoucher extends Component
             return;
         }
 
-        if ($order->payment_status === 'pending' && $order->expires_at->isPast()) {
-            $order->forceFill(['payment_status' => 'expired'])->save();
-            $this->statusNotice = 'Waktu pembayaran telah habis (Expired).';
+        $res = $checkout->syncPaymentStatus($order);
+        $this->statusNotice = $res['message'];
+    }
 
-            return;
-        }
-
-        if ($order->payment_status === 'paid' && $order->fulfillment_status !== 'fulfilled') {
-            $checkout->fulfillOrder($order);
-            $this->statusNotice = 'Memverifikasi pembuatan voucher di router...';
-
-            return;
-        }
-
-        if ($order->payment_status === 'pending' && $order->gateway && $order->gateway->provider !== 'sandbox' && $order->gateway->provider !== 'manual_qris') {
-            $adapter = $gateways->adapter($order->gateway->provider);
-            $remote = $adapter->queryTransactionStatus($order->gateway, $order);
-            if ($remote['verified'] && $remote['status'] === 'paid' && ($remote['amount_idr'] === null || $remote['amount_idr'] === (int) $order->amount_idr)) {
-                $order->forceFill(['payment_status' => 'paid', 'paid_at' => now()->utc()])->save();
-                $checkout->fulfillOrder($order);
-                $this->statusNotice = 'Pembayaran terverifikasi oleh server gateway!';
-
-                return;
-            }
-        }
-
-        $this->statusNotice = 'Status saat ini: '.strtoupper($order->payment_status).' / '.strtoupper($order->fulfillment_status);
+    public function checkPaymentStatus(QrisCheckoutService $checkout, PaymentGatewayManager $gateways): void
+    {
+        $this->checkOrderStatus($checkout);
     }
 
     /**

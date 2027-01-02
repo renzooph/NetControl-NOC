@@ -35,10 +35,19 @@
     @endif
 
     @if ($activeOrder)
+        @php
+            $activeProvider = $activeOrder->providerKey();
+            $isMeldaPay = $activeProvider === 'meldapay';
+            $isManualQris = $activeProvider === 'manual_qris';
+            $totalPayable = $activeOrder->effectiveTotalPayableIdr();
+            $buyerFee = $activeOrder->buyerFeeIdr();
+            $shouldPoll = ($activeOrder->payment_status === 'pending' && $isMeldaPay)
+                || ($activeOrder->payment_status === 'paid' && $activeOrder->fulfillment_status !== 'fulfilled');
+        @endphp
         {{-- Active QRIS Checkout & Voucher Delivery Card --}}
         <div class="max-w-xl mx-auto rounded-2xl border border-slate-200 bg-white p-6 sm:p-8 shadow-sm space-y-6"
-             @if ($activeOrder->payment_status === 'pending' || ($activeOrder->payment_status === 'paid' && $activeOrder->fulfillment_status !== 'fulfilled'))
-                 wire:poll.5s="checkPaymentStatus"
+             @if ($shouldPoll)
+                 wire:poll.6s="checkOrderStatus"
              @endif>
             <div class="flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 pb-4">
                 <div>
@@ -53,13 +62,32 @@
                 </div>
                 <div class="text-right">
                     <div class="text-[11px] uppercase tracking-wider text-slate-400 font-semibold">Total Bayar</div>
-                    <div class="font-mono text-xl font-extrabold text-sky-600">{{ \App\Support\Formatters::rupiah($activeOrder->amount_idr) }}</div>
+                    <div class="font-mono text-xl font-extrabold text-sky-600">{{ \App\Support\Formatters::rupiah($totalPayable) }}</div>
                     <span class="inline-block mt-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold uppercase
                         {{ $activeOrder->payment_status === 'paid' ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : ($activeOrder->payment_status === 'pending' ? 'bg-amber-50 text-amber-700 border border-amber-200' : 'bg-rose-50 text-rose-700 border border-rose-200') }}">
                         {{ $activeOrder->payment_status }}
                     </span>
                 </div>
             </div>
+
+            @if ($isMeldaPay)
+                <div class="rounded-xl bg-slate-50 border border-slate-200/80 p-3.5 text-xs space-y-1.5">
+                    <div class="flex justify-between text-slate-600">
+                        <span>Harga Paket ({{ $activeOrder->profile?->name }} × {{ $activeOrder->quantity }})</span>
+                        <span class="font-mono font-semibold text-slate-800">{{ \App\Support\Formatters::rupiah($activeOrder->amount_idr) }}</span>
+                    </div>
+                    @if ($buyerFee > 0)
+                        <div class="flex justify-between text-slate-600">
+                            <span>Biaya Admin QRIS</span>
+                            <span class="font-mono font-semibold text-slate-800">{{ \App\Support\Formatters::rupiah($buyerFee) }}</span>
+                        </div>
+                    @endif
+                    <div class="flex justify-between pt-1.5 border-t border-slate-200 font-bold text-slate-900">
+                        <span>Total Bayar</span>
+                        <span class="font-mono text-sky-700">{{ \App\Support\Formatters::rupiah($totalPayable) }}</span>
+                    </div>
+                </div>
+            @endif
 
             @if ($statusNotice)
                 <div class="rounded-xl bg-sky-50 border border-sky-200 px-3.5 py-2.5 text-xs text-sky-800">
@@ -122,15 +150,16 @@
                                 <div wire:ignore>
                                     <canvas x-ref="qrCanvas" width="224" height="224" class="mx-auto rounded-lg"></canvas>
                                 </div>
-                                <div class="mt-2 font-mono text-sm font-black text-sky-700">{{ \App\Support\Formatters::rupiah($activeOrder->amount_idr) }}</div>
-                                <div class="text-[10px] font-semibold uppercase tracking-wider text-slate-400">QRIS Dinamis · Nominal Otomatis</div>
+                                <div class="mt-2 font-mono text-sm font-black text-sky-700">{{ \App\Support\Formatters::rupiah($totalPayable) }}</div>
+                                <div class="text-[10px] font-semibold uppercase tracking-wider text-slate-400">{{ $isMeldaPay ? 'QRIS Otomatis · Verifikasi Instan' : 'QRIS Dinamis · Nominal Otomatis' }}</div>
                             </div>
                         @elseif (! empty($activeOrder->qris_image_url))
                             <img src="{{ $activeOrder->qris_image_url }}" alt="QRIS Payment" class="w-56 h-56 mx-auto object-contain">
+                            <div class="mt-2 font-mono text-sm font-black text-sky-700">{{ \App\Support\Formatters::rupiah($totalPayable) }}</div>
                         @else
                             <div class="w-52 h-52 flex flex-col items-center justify-center border border-dashed border-slate-300 rounded-xl p-3 bg-slate-50">
                                 <div class="text-xs font-extrabold uppercase tracking-wider text-slate-900">QRIS {{ strtoupper($activeOrder->gateway?->provider ?? 'TRINET') }}</div>
-                                <div class="mt-3 font-mono text-sm font-black text-sky-700">{{ \App\Support\Formatters::rupiah($activeOrder->amount_idr) }}</div>
+                                <div class="mt-3 font-mono text-sm font-black text-sky-700">{{ \App\Support\Formatters::rupiah($totalPayable) }}</div>
                             </div>
                         @endif
                     </div>
@@ -139,7 +168,6 @@
                         $remainingSeconds = $activeOrder->expires_at
                             ? max(0, $activeOrder->expires_at->timestamp - now()->timestamp)
                             : 0;
-                        $isManualQris = ($activeOrder->gateway?->provider ?? '') === 'manual_qris';
                         $waNumber = preg_replace('/\D+/', '', (string) ($supportWa ?? ''));
                         if (str_starts_with($waNumber, '0')) {
                             $waNumber = '62'.substr($waNumber, 1);
@@ -147,7 +175,7 @@
                         $orderPin = ($lookupPin) ?: '-';
                         $orderQty = (int) ($activeOrder->quantity ?? 1);
                         $orderPkg = $activeOrder->profile?->name ?? 'Voucher Hotspot';
-                        $orderAmountText = \App\Support\Formatters::rupiah($activeOrder->amount_idr);
+                        $orderAmountText = \App\Support\Formatters::rupiah($totalPayable);
                         $waMessage = "Halo Admin TRINET, saya sudah bayar QRIS untuk pembelian voucher:\n\n"
                             . "- Order ID: {$activeOrder->order_code}\n"
                             . "- PIN Pesanan: {$orderPin}\n"
@@ -179,8 +207,8 @@
                                 if (diff === 0 && !this.expiredTriggered) {
                                     this.expiredTriggered = true;
                                     if (this.timer) clearInterval(this.timer);
-                                    if (this.$wire && typeof this.$wire.checkPaymentStatus === 'function') {
-                                        this.$wire.checkPaymentStatus();
+                                    if (this.$wire && typeof this.$wire.checkOrderStatus === 'function') {
+                                        this.$wire.checkOrderStatus();
                                     }
                                 }
                             },
@@ -207,6 +235,10 @@
                             <div class="font-bold">Sudah selesai transfer QRIS?</div>
                             <p class="text-[11px] text-emerald-800">Klik tombol WhatsApp di bawah — Order ID, PIN, dan detail paket sudah terisi otomatis. Kamu tinggal lampirkan bukti bayar lalu kirim.</p>
                         </div>
+                    @elseif ($isMeldaPay)
+                        <div class="max-w-md mx-auto rounded-xl bg-sky-50 border border-sky-200 p-3 text-xs text-sky-900">
+                            Setelah Anda menyelesaikan pembayaran QRIS, halaman ini akan <strong>otomatis menampilkan kode voucher</strong> tanpa perlu konfirmasi manual.
+                        </div>
                     @endif
 
                     <div class="flex flex-wrap items-center justify-center gap-2.5 pt-2">
@@ -216,8 +248,14 @@
                                 Konfirmasi Pembayaran via WhatsApp &rarr;
                             </a>
                         @endif
-                        <button type="button" wire:click="checkPaymentStatus" class="px-5 py-2.5 rounded-xl bg-[#0F172A] hover:bg-slate-800 text-white text-xs font-bold cursor-pointer">
-                            Cek Status Pembayaran
+                        @if ($isMeldaPay && ! empty($activeOrder->payment_link))
+                            <a href="{{ $activeOrder->payment_link }}" target="_blank" rel="noopener noreferrer"
+                               class="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border border-sky-300 bg-sky-50 hover:bg-sky-100 text-sky-800 text-xs font-bold transition">
+                                Buka Halaman Pembayaran MeldaPay &rarr;
+                            </a>
+                        @endif
+                        <button type="button" wire:click="checkOrderStatus" class="px-5 py-2.5 rounded-xl bg-[#0F172A] hover:bg-slate-800 text-white text-xs font-bold cursor-pointer">
+                            🔄 Cek Status Pembayaran
                         </button>
                         @if ($activeOrder->is_simulated && $activeOrder->gateway?->provider === 'sandbox')
                             <button type="button" wire:click="simulateSandboxPayment" class="px-4 py-2.5 rounded-xl bg-amber-50 border border-amber-300 hover:bg-amber-100 text-amber-800 text-xs font-bold cursor-pointer">

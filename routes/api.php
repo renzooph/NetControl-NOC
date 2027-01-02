@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Api\ApiController;
+use App\Http\Controllers\Api\MeldaPayWebhookController;
 use App\Http\Controllers\Api\PaymentWebhookController;
 use App\Http\Controllers\Api\TelegramWebhookController;
 use App\Http\Controllers\Api\TrinetApiController;
@@ -12,6 +13,12 @@ Route::post('/telegram/webhook', TelegramWebhookController::class)
     ->withoutMiddleware([ValidateCsrfToken::class])
     ->middleware('throttle:180,1')
     ->name('api.telegram.webhook');
+
+// MeldaPay Signed Webhook (X-Signature HMAC-SHA256 verified on raw body, CSRF exempt)
+Route::post('/webhooks/meldapay', MeldaPayWebhookController::class)
+    ->withoutMiddleware([ValidateCsrfToken::class])
+    ->middleware('throttle:180,1')
+    ->name('api.webhooks.meldapay');
 
 Route::prefix('v1')->group(function () {
     Route::get('/health', [ApiController::class, 'health'])->name('api.health');

@@ -10,10 +10,10 @@ class VoucherOrder extends Model
 {
     protected $fillable = [
         'order_code', 'lookup_token_hash', 'idempotency_key',
-        'voucher_profile_id', 'router_id', 'payment_gateway_id',
-        'quantity', 'customer_whatsapp', 'amount_idr', 'gateway_fee_idr', 'currency',
+        'voucher_profile_id', 'router_id', 'payment_gateway_id', 'gateway_provider',
+        'quantity', 'customer_whatsapp', 'amount_idr', 'gateway_fee_idr', 'total_paid_idr', 'net_amount_idr', 'currency',
         'payment_status', 'fulfillment_status', 'fulfillment_attempts', 'fulfillment_error',
-        'qris_payload', 'qris_image_url', 'gateway_reference',
+        'qris_payload', 'qris_image_url', 'payment_link', 'gateway_reference',
         'expires_at', 'paid_at', 'fulfilled_at', 'is_simulated',
     ];
 
@@ -59,5 +59,20 @@ class VoucherOrder extends Model
     public function isExpired(): bool
     {
         return $this->payment_status === 'expired' || ($this->payment_status === 'pending' && $this->expires_at->isPast());
+    }
+
+    public function effectiveTotalPayableIdr(): int
+    {
+        return (int) ($this->total_paid_idr ?: $this->amount_idr);
+    }
+
+    public function buyerFeeIdr(): int
+    {
+        return max(0, $this->effectiveTotalPayableIdr() - (int) $this->amount_idr);
+    }
+
+    public function providerKey(): string
+    {
+        return (string) ($this->gateway_provider ?: $this->gateway?->provider ?: '');
     }
 }

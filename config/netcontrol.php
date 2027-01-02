@@ -157,6 +157,20 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | MeldaPay Automatic QRIS Payment Gateway
+    |--------------------------------------------------------------------------
+    */
+    'meldapay' => [
+        'base_url' => env('MELDAPAY_BASE_URL', 'https://meldapay.com'),
+        'api_key' => env('MELDAPAY_API_KEY', ''),
+        'webhook_secret' => env('MELDAPAY_WEBHOOK_SECRET', ''),
+        'timeout' => (int) env('MELDAPAY_TIMEOUT', 10),
+        'rate_limit_retry_ms' => (int) env('MELDAPAY_RATE_LIMIT_RETRY_MS', 1100),
+        'check_cache_seconds' => (int) env('MELDAPAY_CHECK_CACHE_SECONDS', 5),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | WhatsApp Official API Integration (Optional)
     |--------------------------------------------------------------------------
     */

@@ -9,6 +9,7 @@ use App\Models\Router;
 use App\Models\SystemSetting;
 use App\Models\User;
 use App\Services\Notification\NotificationCenterService;
+use App\Services\Payment\Clients\MeldaPayApiClient;
 use App\Services\Payment\PaymentGatewayManager;
 use App\Services\RouterOS\RouterProviderManager;
 use App\Services\Security\AuditLogger;
@@ -147,12 +148,12 @@ class FamilyBillingService
         ?string $gatewayRef = null,
         ?string $notes = null
     ): FamilyInvoice {
-        $member = DB::transaction(function () use ($invoice, $paymentMethod, $actor, $gatewayRef, $notes) {
+        $settledMember = DB::transaction(function () use ($invoice, $paymentMethod, $actor, $gatewayRef, $notes) {
             /** @var FamilyInvoice $locked */
             $locked = FamilyInvoice::query()->whereKey($invoice->id)->lockForUpdate()->firstOrFail();
 
             if ($locked->status === 'paid') {
-                return $locked->member;
+                return null;
             }
 
             $locked->forceFill([
@@ -184,28 +185,31 @@ class FamilyBillingService
             return $member;
         });
 
-        // Immediately restore normal Mbps profile on MikroTik & send Telegram receipt to linked member!
-        if ($member) {
-            $this->syncMemberToRouter($member, $actor);
-
-            try {
-                app(\App\Services\Telegram\Handlers\FamilyMemberHandler::class)->sendPaidReceipt($invoice->fresh('member'));
-            } catch (\Throwable) {
-                // Safe ignore if Telegram bot unconfigured
-            }
-
-            $this->notifications->notify('qris_paid', [
-                'order_code' => $invoice->invoice_number,
-                'package_name' => "Member Keluarga {$member->family_name}",
-                'amount' => Formatters::rupiah($invoice->amount_idr),
-                'voucher_code' => $member->access_code,
-            ]);
+        // Idempotent guard: if invoice was already paid, do not re-sync or re-notify
+        if (! $settledMember) {
+            return $invoice->fresh('member');
         }
+
+        // Immediately restore normal Mbps profile on MikroTik & send Telegram receipt to linked member!
+        $this->syncMemberToRouter($settledMember, $actor);
+
+        try {
+            app(\App\Services\Telegram\Handlers\FamilyMemberHandler::class)->sendPaidReceipt($invoice->fresh('member'));
+        } catch (\Throwable) {
+            // Safe ignore if Telegram bot unconfigured
+        }
+
+        $this->notifications->notify('qris_paid', [
+            'order_code' => $invoice->invoice_number,
+            'package_name' => "Member Keluarga {$settledMember->family_name}",
+            'amount' => Formatters::rupiah($invoice->amount_idr),
+            'voucher_code' => $settledMember->access_code,
+        ]);
 
         $this->audit->log(
             action: 'family.invoice_paid',
             module: 'family_billing',
-            description: "Invoice {$invoice->invoice_number} ({$member?->family_name}) lunas via {$paymentMethod} (".Formatters::rupiah($invoice->amount_idr).'). Profil MikroTik dipulihkan.',
+            description: "Invoice {$invoice->invoice_number} ({$settledMember->family_name}) lunas via {$paymentMethod} (".Formatters::rupiah($invoice->amount_idr).'). Profil MikroTik dipulihkan.',
             target: $invoice,
             actor: $actor
         );
@@ -409,20 +413,201 @@ class FamilyBillingService
             return ['success' => false, 'status' => 'error', 'message' => $res->errorMessage ?: 'Gagal membuat sesi pembayaran.'];
         }
 
+        $feeIdr = $res->feeIdr ?? 0;
+        $totalPaidIdr = $res->totalPaidIdr ?? (int) $invoice->amount_idr;
+        $netAmountIdr = $res->netAmountIdr ?? max(0, $totalPaidIdr - $feeIdr);
+        $expiresAt = null;
+        if (! empty($res->expiresAtIso)) {
+            try {
+                $expiresAt = Carbon::parse($res->expiresAtIso)->utc();
+            } catch (\Throwable) {
+                $expiresAt = now()->utc()->addMinutes(15);
+            }
+        } elseif ($gateway->provider === 'meldapay') {
+            $expiresAt = now()->utc()->addMinutes(15);
+        }
+
         $invoice->forceFill([
             'payment_gateway' => $gateway->provider,
             'gateway_reference' => $res->gatewayReference,
+            'fee_idr' => $feeIdr,
+            'total_paid_idr' => $totalPaidIdr,
+            'net_amount_idr' => $netAmountIdr,
             'qris_payload' => $res->qrisPayload,
-            'payment_url' => $res->qrisImageUrl,
+            'qris_image_url' => $res->qrisImageUrl,
+            'payment_link' => $res->paymentLink,
+            'payment_url' => $res->paymentLink ?: $res->qrisImageUrl,
+            'payment_expires_at' => $expiresAt,
         ])->save();
 
         return [
             'success' => true,
             'status' => 'pending',
+            'invoice_id' => $invoice->id,
+            'invoice_number' => $invoice->invoice_number,
             'provider' => $gateway->provider,
             'gateway_reference' => $res->gatewayReference,
+            'amount_idr' => (int) $invoice->amount_idr,
+            'fee_idr' => $feeIdr,
+            'total_paid_idr' => $totalPaidIdr,
+            'net_amount_idr' => $netAmountIdr,
             'qris_payload' => $res->qrisPayload,
-            'payment_url' => $res->qrisImageUrl,
+            'qris_image_url' => $res->qrisImageUrl,
+            'payment_link' => $res->paymentLink,
+            'payment_url' => $res->paymentLink ?: $res->qrisImageUrl,
+            'expires_at' => $expiresAt?->toIso8601String(),
+        ];
+    }
+
+    /**
+     * Atomically & idempotently settle a FamilyInvoice from an external gateway (MeldaPay webhook or checkQris sync).
+     * Guarantees next_due_date advances at most ONCE even under concurrent retries.
+     *
+     * @param  array<string, mixed>  $paymentData
+     * @return array{settled: bool, already_paid: bool, invoice: FamilyInvoice}
+     */
+    public function settleExternalPayment(FamilyInvoice $invoice, array $paymentData = [], string $provider = 'meldapay'): array
+    {
+        $settledMember = DB::transaction(function () use ($invoice, $paymentData, $provider) {
+            /** @var FamilyInvoice $locked */
+            $locked = FamilyInvoice::query()->whereKey($invoice->id)->lockForUpdate()->firstOrFail();
+
+            if ($locked->status === 'paid') {
+                return null;
+            }
+
+            $fee = isset($paymentData['fee']) ? (int) round((float) $paymentData['fee']) : (int) $locked->fee_idr;
+            $total = isset($paymentData['total']) ? (int) round((float) $paymentData['total']) : (int) ($locked->total_paid_idr ?: $locked->amount_idr);
+            $net = isset($paymentData['net_amount']) ? (int) round((float) $paymentData['net_amount']) : max(0, $total - $fee);
+            $ref = isset($paymentData['invoice_id']) ? (string) $paymentData['invoice_id'] : $locked->gateway_reference;
+
+            $locked->forceFill([
+                'status' => 'paid',
+                'payment_method' => $provider,
+                'payment_gateway' => $provider,
+                'gateway_reference' => $ref,
+                'fee_idr' => $fee,
+                'total_paid_idr' => $total,
+                'net_amount_idr' => $net,
+                'paid_at' => now()->utc(),
+                'notes' => "Auto-settled via {$provider}",
+            ])->save();
+
+            /** @var FamilyMember $member */
+            $member = FamilyMember::query()->whereKey($locked->family_member_id)->lockForUpdate()->firstOrFail();
+
+            $baseDate = ($member->next_due_date && $member->next_due_date->isFuture())
+                ? $member->next_due_date->copy()
+                : Carbon::parse($locked->due_date ?? now('Asia/Jakarta'));
+
+            $nextMonth = $baseDate->addMonthNoOverflow();
+            $targetDay = min((int) $member->billing_day, $nextMonth->daysInMonth);
+            $newDueDate = $nextMonth->day($targetDay);
+
+            $member->forceFill([
+                'next_due_date' => $newDueDate->toDateString(),
+                'status' => 'active',
+                'isolated_at' => null,
+            ])->save();
+
+            return $member;
+        });
+
+        $freshInvoice = $invoice->fresh('member');
+
+        if (! $settledMember) {
+            return ['settled' => false, 'already_paid' => true, 'invoice' => $freshInvoice];
+        }
+
+        // Restore MikroTik profile immediately & deliver paid receipt + admin summary
+        $this->syncMemberToRouter($settledMember);
+
+        try {
+            $famHandler = app(\App\Services\Telegram\Handlers\FamilyMemberHandler::class);
+            $famHandler->sendPaidReceipt($freshInvoice);
+            if ($provider === 'meldapay') {
+                $famHandler->notifyAdminsMeldaPayPaid($freshInvoice);
+            }
+        } catch (\Throwable) {
+            // Safe ignore if Telegram bot unconfigured
+        }
+
+        $this->notifications->notify('qris_paid', [
+            'order_code' => $freshInvoice->invoice_number,
+            'package_name' => "Member Keluarga {$settledMember->family_name}",
+            'amount' => Formatters::rupiah($freshInvoice->effectiveTotalPayableIdr()),
+            'voucher_code' => $settledMember->access_code,
+        ]);
+
+        $this->audit->log(
+            action: 'family.invoice_paid',
+            module: 'family_billing',
+            description: "Invoice {$freshInvoice->invoice_number} ({$settledMember->family_name}) lunas otomatis via {$provider} (".Formatters::rupiah($freshInvoice->effectiveTotalPayableIdr()).'). Profil MikroTik dipulihkan.',
+            target: $freshInvoice,
+        );
+
+        return ['settled' => true, 'already_paid' => false, 'invoice' => $freshInvoice];
+    }
+
+    /**
+     * Synchronize FamilyInvoice payment status directly with MeldaPay check/qris.
+     *
+     * @return array{status: string, invoice: FamilyInvoice, message: string}
+     */
+    public function syncPaymentStatus(FamilyInvoice $invoice, bool $bypassCooldown = false): array
+    {
+        $invoice = $invoice->fresh('member');
+
+        if ($invoice->status === 'paid') {
+            return [
+                'status' => 'paid',
+                'invoice' => $invoice,
+                'message' => 'Pembayaran tagihan sudah lunas! Status akun aktif normal.',
+            ];
+        }
+
+        if ($invoice->payment_gateway === 'meldapay' && ! empty($invoice->gateway_reference)) {
+            $remote = app(MeldaPayApiClient::class)->checkQris((string) $invoice->gateway_reference, null, $bypassCooldown);
+
+            if ($remote['success']) {
+                $remoteStatus = (string) ($remote['status'] ?? 'pending');
+
+                if ($remoteStatus === 'paid') {
+                    $res = $this->settleExternalPayment($invoice, $remote, 'meldapay');
+
+                    return [
+                        'status' => 'paid',
+                        'invoice' => $res['invoice'],
+                        'message' => 'Pembayaran tagihan terverifikasi lunas oleh MeldaPay!',
+                    ];
+                }
+
+                if ($remoteStatus === 'expired') {
+                    return [
+                        'status' => 'expired',
+                        'invoice' => $invoice,
+                        'message' => 'QRIS pembayaran telah kedaluwarsa. Silakan klik Bayar Tagihan lagi untuk membuat QRIS baru.',
+                    ];
+                }
+
+                return [
+                    'status' => 'pending',
+                    'invoice' => $invoice,
+                    'message' => 'Menunggu pembayaran QRIS Anda...',
+                ];
+            }
+
+            return [
+                'status' => 'pending',
+                'invoice' => $invoice,
+                'message' => (string) ($remote['error'] ?? 'Gagal mengecek status pembayaran MeldaPay.'),
+            ];
+        }
+
+        return [
+            'status' => $invoice->status,
+            'invoice' => $invoice,
+            'message' => 'Status tagihan saat ini: '.strtoupper($invoice->status),
         ];
     }
 

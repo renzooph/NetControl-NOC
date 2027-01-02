@@ -9,9 +9,10 @@ class FamilyInvoice extends Model
 {
     protected $fillable = [
         'invoice_number', 'family_member_id', 'billing_period',
-        'amount_idr', 'due_date', 'status',
+        'amount_idr', 'fee_idr', 'total_paid_idr', 'net_amount_idr', 'due_date', 'status',
         'payment_method', 'payment_gateway', 'gateway_reference',
-        'payment_url', 'qris_payload', 'paid_at', 'recorded_by', 'notes',
+        'payment_url', 'payment_link', 'qris_payload', 'qris_image_url', 'payment_expires_at',
+        'paid_at', 'recorded_by', 'notes',
     ];
 
     protected function casts(): array
@@ -19,7 +20,18 @@ class FamilyInvoice extends Model
         return [
             'due_date' => 'date',
             'paid_at' => 'datetime',
+            'payment_expires_at' => 'datetime',
         ];
+    }
+
+    public function effectiveTotalPayableIdr(): int
+    {
+        return (int) ($this->total_paid_idr ?: $this->amount_idr);
+    }
+
+    public function buyerFeeIdr(): int
+    {
+        return max(0, $this->effectiveTotalPayableIdr() - (int) $this->amount_idr);
     }
 
     public function member(): BelongsTo

@@ -111,11 +111,13 @@
                     <button type="button" wire:click="payInvoice({{ $openInvoice->id }})" class="px-5 py-2.5 rounded-xl bg-[#0F172A] hover:bg-slate-800 text-white text-xs font-bold cursor-pointer">
                         Bayar Tagihan &rarr;
                     </button>
-                    <a href="https://wa.me/{{ $supportWa }}?text={{ urlencode('Halo Admin TRINET, saya ingin konfirmasi pembayaran tagihan '.$openInvoice->invoice_number.' atas nama '.$member->family_name.' sebesar '.\App\Support\Formatters::rupiah($openInvoice->amount_idr)) }}"
-                       target="_blank"
-                       class="px-4 py-2.5 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-semibold">
-                        Konfirmasi via WA
-                    </a>
+                    @if (($defaultGatewayProvider ?? '') !== 'meldapay')
+                        <a href="https://wa.me/{{ $supportWa }}?text={{ urlencode('Halo Admin TRINET, saya ingin konfirmasi pembayaran tagihan '.$openInvoice->invoice_number.' atas nama '.$member->family_name.' sebesar '.\App\Support\Formatters::rupiah($openInvoice->amount_idr)) }}"
+                           target="_blank"
+                           class="px-4 py-2.5 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-semibold">
+                            Konfirmasi via WA
+                        </a>
+                    @endif
                 </div>
             </div>
         @endif
@@ -132,56 +134,175 @@
         @endif
 
         @if ($paymentResult)
-            <div class="rounded-2xl border border-slate-200 bg-white p-5 space-y-3 text-xs">
-                <div class="font-bold text-slate-900">Informasi Pembayaran</div>
-                <p class="text-slate-600">{{ $paymentResult['message'] ?? 'Sesi pembayaran berhasil dibuat.' }}</p>
-                @if (! empty($paymentResult['qris_payload']))
-                    <div
-                        wire:key="member-qris-{{ md5((string) $paymentResult['qris_payload']) }}"
-                        x-data="{
-                            payload: @js($paymentResult['qris_payload']),
-                            draw() {
-                                if (!this.payload) return;
-                                if (window.renderQrCanvas) {
-                                    window.renderQrCanvas(this.$refs.qrCanvas, this.payload, 224);
-                                } else {
-                                    setTimeout(() => this.draw(), 120);
-                                }
-                            }
-                        }"
-                        x-init="$nextTick(() => draw())"
-                        class="flex flex-col items-center p-4 rounded-xl border border-slate-200 bg-slate-50"
-                    >
-                        <div wire:ignore>
-                            <canvas x-ref="qrCanvas" width="224" height="224" class="mx-auto rounded-lg bg-white p-1"></canvas>
-                        </div>
-                        @if (! empty($paymentResult['amount_idr']))
-                            <div class="mt-2 font-mono text-sm font-black text-sky-700">{{ \App\Support\Formatters::rupiah($paymentResult['amount_idr']) }}</div>
-                        @endif
-                        <div class="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Scan QRIS (Nominal Terisi Otomatis)</div>
-                        @if (($paymentResult['provider'] ?? '') === 'manual_qris' && ! empty($supportWa))
-                            @php
-                                $invRef = $paymentResult['gateway_reference'] ?? ($openInvoice?->invoice_number ?? $member->access_code);
-                                $invAmt = \App\Support\Formatters::rupiah((int) ($paymentResult['amount_idr'] ?? $member->monthly_price_idr));
-                                $memberWaText = "Halo Admin TRINET, saya sudah bayar QRIS tagihan bulanan:\n\n"
-                                    . "- Keluarga: {$member->family_name}\n"
-                                    . "- Kode Akses: {$member->access_code}\n"
-                                    . "- Ref Tagihan: {$invRef}\n"
-                                    . "- Total Bayar: {$invAmt}\n\n"
-                                    . "Berikut saya lampirkan bukti pembayarannya. Mohon konfirmasi ya, terima kasih.";
-                            @endphp
-                            <a href="https://wa.me/{{ $supportWa }}?text={{ rawurlencode($memberWaText) }}"
-                               target="_blank" rel="noopener noreferrer"
-                               class="mt-3 inline-flex items-center justify-center px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs transition">
-                                Konfirmasi Pembayaran via WhatsApp &rarr;
-                            </a>
-                        @endif
+            @php
+                $payProvider = (string) ($paymentResult['provider'] ?? '');
+                $payStatus = (string) ($paymentResult['status'] ?? '');
+                $isMeldaPay = $payProvider === 'meldapay';
+                $isManualQris = $payProvider === 'manual_qris';
+                $baseAmt = (int) ($paymentResult['amount_idr'] ?? $member->monthly_price_idr);
+                $totalPayable = (int) ($paymentResult['total_paid_idr'] ?? $baseAmt);
+                $buyerFee = max(0, $totalPayable - $baseAmt);
+                $payExpiresAt = ! empty($paymentResult['expires_at']) ? \Carbon\Carbon::parse($paymentResult['expires_at']) : null;
+                $remainingSec = $payExpiresAt ? max(0, $payExpiresAt->timestamp - now()->timestamp) : 0;
+            @endphp
+            <div class="rounded-2xl border border-slate-200 bg-white p-5 space-y-4 text-xs"
+                 @if ($payStatus === 'pending' && $isMeldaPay)
+                     wire:poll.6s="checkInvoicePaymentStatus"
+                 @endif>
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div class="font-bold text-slate-900">Informasi Pembayaran Tagihan</div>
+                    @if (! empty($paymentResult['invoice_number']))
+                        <span class="font-mono text-[11px] text-slate-500">{{ $paymentResult['invoice_number'] }}</span>
+                    @endif
+                </div>
+
+                @if ($paymentNotice)
+                    <div class="rounded-xl {{ $payStatus === 'paid' ? 'bg-emerald-50 border-emerald-200 text-emerald-800' : 'bg-sky-50 border-sky-200 text-sky-800' }} border px-3.5 py-2.5 text-xs font-medium">
+                        {{ $paymentNotice }}
                     </div>
                 @endif
-                @if (! empty($paymentResult['payment_url']))
-                    <a href="{{ $paymentResult['payment_url'] }}" target="_blank" class="inline-block mt-1 px-4 py-2 rounded-xl bg-sky-600 text-white font-bold">Lanjutkan ke Halaman Pembayaran &rarr;</a>
-                @elseif (! empty($paymentResult['whatsapp_url']))
-                    <a href="{{ $paymentResult['whatsapp_url'] }}" target="_blank" class="inline-block mt-1 px-4 py-2 rounded-xl bg-emerald-600 text-white font-bold">Bayar & Konfirmasi ke Admin WhatsApp &rarr;</a>
+
+                @if ($payStatus === 'paid')
+                    <div class="rounded-xl bg-emerald-50/80 border border-emerald-200 p-4 space-y-2 text-emerald-900">
+                        <div class="text-sm font-extrabold text-emerald-800">✅ Kwitansi Pembayaran Lunas</div>
+                        <div class="grid sm:grid-cols-2 gap-1.5 text-xs">
+                            <div>Invoice: <strong class="font-mono">{{ $paymentResult['invoice_number'] ?? '-' }}</strong></div>
+                            <div>Total Dibayar: <strong class="font-mono">{{ \App\Support\Formatters::rupiah($totalPayable) }}</strong></div>
+                            <div>Status Akun: <strong>Aktif · Normal</strong></div>
+                            <div>Jatuh Tempo Berikutnya: <strong class="font-mono">{{ $member->next_due_date?->format('d M Y') ?? '-' }}</strong></div>
+                        </div>
+                    </div>
+                @elseif ($payStatus === 'expired')
+                    <div class="rounded-xl bg-rose-50 border border-rose-200 p-4 text-rose-800 space-y-2">
+                        <div class="font-bold">Waktu pembayaran QRIS telah habis.</div>
+                        <p>{{ $paymentResult['message'] ?? 'Silakan klik tombol Bayar Tagihan lagi untuk membuat QRIS baru.' }}</p>
+                    </div>
+                @else
+                    @if ($isMeldaPay)
+                        <div class="rounded-xl bg-slate-50 border border-slate-200/80 p-3.5 space-y-1.5">
+                            <div class="flex justify-between text-slate-600">
+                                <span>Tagihan Bulanan</span>
+                                <span class="font-mono font-semibold text-slate-800">{{ \App\Support\Formatters::rupiah($baseAmt) }}</span>
+                            </div>
+                            @if ($buyerFee > 0)
+                                <div class="flex justify-between text-slate-600">
+                                    <span>Biaya Admin QRIS</span>
+                                    <span class="font-mono font-semibold text-slate-800">{{ \App\Support\Formatters::rupiah($buyerFee) }}</span>
+                                </div>
+                            @endif
+                            <div class="flex justify-between pt-1.5 border-t border-slate-200 font-bold text-slate-900">
+                                <span>Total Bayar</span>
+                                <span class="font-mono text-sky-700">{{ \App\Support\Formatters::rupiah($totalPayable) }}</span>
+                            </div>
+                        </div>
+                    @elseif (! empty($paymentResult['message']))
+                        <p class="text-slate-600">{{ $paymentResult['message'] }}</p>
+                    @endif
+
+                    @if (! empty($paymentResult['qris_payload']) || ! empty($paymentResult['qris_image_url']))
+                        <div class="flex flex-col items-center p-4 rounded-xl border border-slate-200 bg-slate-50 space-y-2">
+                            @if (! empty($paymentResult['qris_payload']))
+                                <div
+                                    wire:key="member-qris-{{ md5((string) $paymentResult['qris_payload']) }}"
+                                    x-data="{
+                                        payload: @js($paymentResult['qris_payload']),
+                                        draw() {
+                                            if (!this.payload) return;
+                                            if (window.renderQrCanvas) {
+                                                window.renderQrCanvas(this.$refs.qrCanvas, this.payload, 224);
+                                            } else {
+                                                setTimeout(() => this.draw(), 120);
+                                            }
+                                        }
+                                    }"
+                                    x-init="$nextTick(() => draw())"
+                                    class="flex flex-col items-center"
+                                >
+                                    <div wire:ignore>
+                                        <canvas x-ref="qrCanvas" width="224" height="224" class="mx-auto rounded-lg bg-white p-1"></canvas>
+                                    </div>
+                                </div>
+                            @else
+                                <img src="{{ $paymentResult['qris_image_url'] }}" alt="QRIS Tagihan TRINET" class="w-56 h-56 mx-auto rounded-lg bg-white p-1 object-contain">
+                            @endif
+
+                            <div class="font-mono text-sm font-black text-sky-700">{{ \App\Support\Formatters::rupiah($totalPayable) }}</div>
+                            <div class="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                                {{ $isMeldaPay ? 'QRIS Otomatis MeldaPay · Aktif Instan' : 'Scan QRIS (Nominal Terisi Otomatis)' }}
+                            </div>
+
+                            @if ($payExpiresAt)
+                                <div
+                                    wire:key="member-countdown-{{ $paymentResult['gateway_reference'] ?? $activePaymentInvoiceId }}"
+                                    wire:ignore
+                                    x-data="{
+                                        deadline: Date.now() + ({{ $remainingSec }} * 1000),
+                                        remainingSec: {{ $remainingSec }},
+                                        timer: null,
+                                        init() {
+                                            this.tick();
+                                            this.timer = setInterval(() => this.tick(), 1000);
+                                        },
+                                        destroy() { if (this.timer) clearInterval(this.timer); },
+                                        tick() {
+                                            this.remainingSec = Math.max(0, Math.ceil((this.deadline - Date.now()) / 1000));
+                                            if (this.remainingSec === 0 && this.timer) clearInterval(this.timer);
+                                        },
+                                        formatted() {
+                                            const m = String(Math.floor(this.remainingSec / 60)).padStart(2, '0');
+                                            const s = String(this.remainingSec % 60).padStart(2, '0');
+                                            return `${m}:${s}`;
+                                        }
+                                    }"
+                                    class="text-center space-y-0.5 pt-1"
+                                >
+                                    <div class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full border text-[11px] font-semibold"
+                                         :class="remainingSec === 0 ? 'bg-rose-50 border-rose-200 text-rose-700' : 'bg-white border-slate-200 text-slate-700'">
+                                        <span x-text="remainingSec > 0 ? 'Sisa waktu bayar:' : 'QRIS kedaluwarsa'"></span>
+                                        <span x-show="remainingSec > 0" x-text="formatted()" class="font-mono font-bold"></span>
+                                    </div>
+                                    <div class="text-[10px] text-slate-400">
+                                        Batas bayar: <strong class="font-mono text-slate-600">{{ \App\Support\Formatters::jakartaTime($payExpiresAt, 'H:i:s') }}</strong>
+                                    </div>
+                                </div>
+                            @endif
+
+                            @if ($isManualQris && ! empty($supportWa))
+                                @php
+                                    $invRef = $paymentResult['gateway_reference'] ?? ($openInvoice?->invoice_number ?? $member->access_code);
+                                    $invAmt = \App\Support\Formatters::rupiah($totalPayable);
+                                    $memberWaText = "Halo Admin TRINET, saya sudah bayar QRIS tagihan bulanan:\n\n"
+                                        . "- Keluarga: {$member->family_name}\n"
+                                        . "- Kode Akses: {$member->access_code}\n"
+                                        . "- Ref Tagihan: {$invRef}\n"
+                                        . "- Total Bayar: {$invAmt}\n\n"
+                                        . "Berikut saya lampirkan bukti pembayarannya. Mohon konfirmasi ya, terima kasih.";
+                                @endphp
+                                <a href="https://wa.me/{{ $supportWa }}?text={{ rawurlencode($memberWaText) }}"
+                                   target="_blank" rel="noopener noreferrer"
+                                   class="mt-2 inline-flex items-center justify-center px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs transition">
+                                    Konfirmasi Pembayaran via WhatsApp &rarr;
+                                </a>
+                            @endif
+                        </div>
+                    @endif
+
+                    <div class="flex flex-wrap items-center justify-center gap-2 pt-1">
+                        @if ($isMeldaPay)
+                            <button type="button" wire:click="checkInvoicePaymentStatus" class="px-4 py-2 rounded-xl bg-[#0F172A] hover:bg-slate-800 text-white font-bold cursor-pointer">
+                                🔄 Cek Status Pembayaran
+                            </button>
+                            @if (! empty($paymentResult['payment_link']))
+                                <a href="{{ $paymentResult['payment_link'] }}" target="_blank" rel="noopener noreferrer" class="px-4 py-2 rounded-xl border border-sky-300 bg-sky-50 hover:bg-sky-100 text-sky-800 font-bold">
+                                    Buka Halaman Pembayaran MeldaPay &rarr;
+                                </a>
+                            @endif
+                        @elseif (! empty($paymentResult['payment_url']) && ! $isManualQris)
+                            <a href="{{ $paymentResult['payment_url'] }}" target="_blank" class="px-4 py-2 rounded-xl bg-sky-600 text-white font-bold">Lanjutkan ke Halaman Pembayaran &rarr;</a>
+                        @elseif (! empty($paymentResult['whatsapp_url']))
+                            <a href="{{ $paymentResult['whatsapp_url'] }}" target="_blank" class="px-4 py-2 rounded-xl bg-emerald-600 text-white font-bold">Bayar & Konfirmasi ke Admin WhatsApp &rarr;</a>
+                        @endif
+                    </div>
                 @endif
             </div>
         @endif

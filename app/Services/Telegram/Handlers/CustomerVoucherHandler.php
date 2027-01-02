@@ -284,22 +284,35 @@ class CustomerVoucherHandler
             // Map order -> telegram_chat_id for automatic voucher delivery once paid/approved
             Cache::put("telegram:order_buyer:{$order->order_code}", $user->telegram_chat_id, now()->addHours(24));
 
-            $isManual = $order->gateway?->provider === 'manual_qris';
+            $provider = $order->providerKey();
+            $isManual = $provider === 'manual_qris';
+            $isMeldaPay = $provider === 'meldapay';
+            $totalPayable = $order->effectiveTotalPayableIdr();
+            $buyerFee = $order->buyerFeeIdr();
             $expiryWib = Formatters::jakartaTime($order->expires_at, 'H:i');
+
+            $priceBlock = $isMeldaPay
+                ? '• Harga: <b>'.Formatters::rupiah($order->amount_idr)."</b>\n"
+                    .($buyerFee > 0 ? '• Biaya Admin: <b>'.Formatters::rupiah($buyerFee)."</b>\n" : '')
+                    .'• Total Bayar: <b>'.Formatters::rupiah($totalPayable)."</b>\n"
+                : '• Total Bayar: <b>'.Formatters::rupiah($totalPayable)."</b>\n";
 
             $caption = "🧾 <b>Invoice QRIS TRINET</b>\n\n"
                 ."• Order ID: <code>{$order->order_code}</code>\n"
                 ."• PIN Cek Pesanan: <code>{$pin}</code>\n"
                 ."• Paket: <b>".e($profile->name)."</b> × {$qty}\n"
-                ."• Total Bayar: <b>".Formatters::rupiah($order->amount_idr)."</b>\n"
+                .$priceBlock
                 ."• Batas Bayar: <b>{$expiryWib}</b>\n\n"
                 .($isManual
-                    ? "Silakan scan QRIS di atas dengan nominal pas, lalu tekan <b>📸 Kirim Bukti Pembayaran</b>."
-                    : "Scan QRIS di atas melalui e-wallet / m-banking. Voucher otomatis dikirim setelah terverifikasi.");
+                    ? 'Silakan scan QRIS di atas dengan nominal pas, lalu tekan <b>📸 Kirim Bukti Pembayaran</b>.'
+                    : 'Scan QRIS di atas melalui e-wallet / m-banking. Kode voucher otomatis dikirim begitu pembayaran lunas.');
 
             $buttons = [
                 [['text' => '🔄 Cek Status Pembayaran', 'callback_data' => "cust:ord_chk:{$order->id}"]],
             ];
+            if ($isMeldaPay && ! empty($order->payment_link)) {
+                $buttons[] = [['text' => '🔗 Link Pembayaran', 'url' => $order->payment_link]];
+            }
             if ($isManual) {
                 $buttons[] = [['text' => '📸 Kirim Bukti Pembayaran', 'callback_data' => "cust:ord_proof:{$order->id}"]];
             }
@@ -307,7 +320,7 @@ class CustomerVoucherHandler
             $markup = ['inline_keyboard' => $buttons];
 
             if (! empty($order->qris_payload)) {
-                $png = $this->qrImage->renderPng($order->qris_payload, $order->order_code, (int) $order->amount_idr, 'TRINET QRIS');
+                $png = $this->qrImage->renderPng($order->qris_payload, $order->order_code, $totalPayable, 'TRINET QRIS');
                 $this->api->sendPhotoBinary($user->telegram_chat_id, $png, "qris-{$order->order_code}.png", $caption, $markup);
             } elseif (! empty($order->qris_image_url)) {
                 $this->api->sendPhotoByIdOrUrl($user->telegram_chat_id, $order->qris_image_url, $caption, $markup);
@@ -389,13 +402,8 @@ class CustomerVoucherHandler
             return;
         }
 
-        if ($order->payment_status === 'pending' && $order->expires_at->isPast()) {
-            $order->forceFill(['payment_status' => 'expired'])->save();
-        }
-
-        if ($order->payment_status === 'paid' && $order->fulfillment_status !== 'fulfilled') {
-            $order = $this->checkout->fulfillOrder($order)->load(['profile', 'items.voucher']);
-        }
+        $sync = $this->checkout->syncPaymentStatus($order);
+        $order = $sync['order'];
 
         if ($order->payment_status === 'paid' && $order->fulfillment_status === 'fulfilled') {
             $this->sendVoucherDeliveryMessage($user->telegram_chat_id, $order);
@@ -404,16 +412,23 @@ class CustomerVoucherHandler
         }
 
         $statusLabel = strtoupper($order->payment_status);
+        $buttons = [];
+        if ($order->payment_status === 'pending') {
+            $buttons[] = [['text' => '🔄 Cek Ulang', 'callback_data' => "cust:ord_chk:{$order->id}"]];
+            if ($order->providerKey() === 'meldapay' && ! empty($order->payment_link)) {
+                $buttons[] = [['text' => '🔗 Link Pembayaran', 'url' => $order->payment_link]];
+            }
+        }
+        $buttons[] = [['text' => '🏠 Menu Utama', 'callback_data' => 'cust:menu']];
+
         $this->api->sendMessage(
             $user->telegram_chat_id,
             "ℹ️ <b>Status Order <code>{$order->order_code}</code></b>\n\n"
             ."• Pembayaran: <b>{$statusLabel}</b>\n"
             ."• Fulfillment: <b>".strtoupper($order->fulfillment_status)."</b>\n"
-            ."• Nominal: <b>".Formatters::rupiah($order->amount_idr)."</b>",
-            ['inline_keyboard' => [
-                [['text' => '🔄 Cek Ulang', 'callback_data' => "cust:ord_chk:{$order->id}"]],
-                [['text' => '🏠 Menu Utama', 'callback_data' => 'cust:menu']],
-            ]]
+            ."• Total Bayar: <b>".Formatters::rupiah($order->effectiveTotalPayableIdr())."</b>\n"
+            .(! empty($sync['message']) ? "\n<i>".e($sync['message']).'</i>' : ''),
+            ['inline_keyboard' => $buttons]
         );
     }
 
@@ -523,6 +538,35 @@ class CustomerVoucherHandler
                 [['text' => '🏠 Menu Utama', 'callback_data' => 'cust:menu']],
             ],
         ]);
+    }
+
+    /**
+     * Send automatic Admin Telegram alert when a VoucherOrder is auto-settled via MeldaPay.
+     */
+    public function notifyAdminsMeldaPayPaid(VoucherOrder $order): void
+    {
+        if (! $this->config->isAdminAlertsEnabled() || ! $this->config->hasBotToken()) {
+            return;
+        }
+
+        $order->loadMissing('profile');
+        $amount = (int) $order->amount_idr;
+        $fee = (int) $order->gateway_fee_idr;
+        $total = $order->effectiveTotalPayableIdr();
+        $net = $order->net_amount_idr !== null ? (int) $order->net_amount_idr : max(0, $total - $fee);
+
+        $msg = "✅ <b>Pembayaran Voucher Lunas Otomatis (MeldaPay)</b>\n\n"
+            ."• Order ID: <code>{$order->order_code}</code>\n"
+            .'• Ref MeldaPay: <code>'.e((string) ($order->gateway_reference ?? '-'))."</code>\n"
+            .'• Paket: <b>'.e($order->profile?->name ?? '-')."</b> × {$order->quantity}\n"
+            .'• Nominal: <b>'.Formatters::rupiah($amount)."</b>\n"
+            .'• Biaya Admin: <b>'.Formatters::rupiah($fee)."</b>\n"
+            .'• Total Dibayar: <b>'.Formatters::rupiah($total)."</b>\n"
+            .'• Bersih Masuk (Net): <b>'.Formatters::rupiah($net).'</b>';
+
+        foreach ($this->config->adminChatIds() as $adminId) {
+            $this->api->sendMessage($adminId, $msg);
+        }
     }
 
     protected function notifyAdminsNewOrder(VoucherOrder $order, TelegramUser $buyer): void

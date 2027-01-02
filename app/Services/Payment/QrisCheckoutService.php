@@ -16,10 +16,12 @@ use App\Models\VoucherProfile;
 use App\Models\VoucherSale;
 use App\Models\VoucherSaleItem;
 use App\Services\Notification\NotificationCenterService;
+use App\Services\Payment\Clients\MeldaPayApiClient;
 use App\Services\RouterOS\RouterProviderManager;
 use App\Services\Security\AuditLogger;
 use App\Services\Voucher\VoucherGeneratorService;
 use App\Services\Voucher\VoucherSyncService;
+use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -85,7 +87,9 @@ class QrisCheckoutService
         $lookupPin = (string) random_int(100000, 999999);
         $cleanWhatsapp = $customerWhatsapp ? preg_replace('/\D+/', '', $customerWhatsapp) : null;
         $feeIdr = $gateway->calculateFee($amountIdr);
-        $isSimulated = $isSimMode || $gateway->provider === 'sandbox' || $gateway->environment !== 'production';
+        $isSimulated = $gateway->provider === 'meldapay'
+            ? app(MeldaPayApiClient::class)->isSandboxKey($gateway)
+            : ($isSimMode || $gateway->provider === 'sandbox' || $gateway->environment !== 'production');
 
         $order = DB::transaction(function () use (
             $profile, $quantity, $cleanWhatsapp, $gateway, $router, $idempotencyKey, $amountIdr, $feeIdr, $lookupPin, $isSimulated
@@ -106,10 +110,13 @@ class QrisCheckoutService
                 'voucher_profile_id' => $profile->id,
                 'router_id' => $router?->id,
                 'payment_gateway_id' => $gateway->id,
+                'gateway_provider' => $gateway->provider,
                 'quantity' => $quantity,
                 'customer_whatsapp' => $cleanWhatsapp ?: null,
                 'amount_idr' => $amountIdr,
                 'gateway_fee_idr' => $feeIdr,
+                'total_paid_idr' => $amountIdr,
+                'net_amount_idr' => max(0, $amountIdr - $feeIdr),
                 'currency' => 'IDR',
                 'payment_status' => 'pending',
                 'fulfillment_status' => 'pending',
@@ -153,10 +160,28 @@ class QrisCheckoutService
             throw new RuntimeException($invoice->errorMessage ?: 'Failed to generate QRIS invoice.');
         }
 
+        $resolvedFee = $invoice->feeIdr !== null ? $invoice->feeIdr : (int) $order->gateway_fee_idr;
+        $resolvedTotal = $invoice->totalPaidIdr !== null ? $invoice->totalPaidIdr : (int) $order->amount_idr;
+        $resolvedNet = $invoice->netAmountIdr !== null ? $invoice->netAmountIdr : max(0, $resolvedTotal - $resolvedFee);
+        $resolvedExpiry = $order->expires_at;
+        if (! empty($invoice->expiresAtIso)) {
+            try {
+                $resolvedExpiry = Carbon::parse($invoice->expiresAtIso)->utc();
+            } catch (Throwable) {
+                // Keep default expiry on invalid timestamp
+            }
+        }
+
         $order->forceFill([
+            'gateway_provider' => $gateway->provider,
             'gateway_reference' => $invoice->gatewayReference,
+            'gateway_fee_idr' => $resolvedFee,
+            'total_paid_idr' => $resolvedTotal,
+            'net_amount_idr' => $resolvedNet,
             'qris_payload' => $invoice->qrisPayload,
             'qris_image_url' => $invoice->qrisImageUrl,
+            'payment_link' => $invoice->paymentLink,
+            'expires_at' => $resolvedExpiry,
             'is_simulated' => $isSimulated || $invoice->isSimulated,
         ])->save();
 
@@ -323,6 +348,202 @@ class QrisCheckoutService
     }
 
     /**
+     * Atomically & idempotently settle a VoucherOrder from an external gateway (e.g., MeldaPay webhook or checkQris sync).
+     * Guarantees voucher issuance happens at most once even under concurrent webhook retries + polling.
+     *
+     * @param  array<string, mixed>  $paymentData
+     * @return array{settled: bool, already_paid: bool, order: VoucherOrder}
+     */
+    public function settleExternalPayment(
+        VoucherOrder $order,
+        array $paymentData = [],
+        string $provider = 'meldapay',
+        bool $asyncFulfill = false
+    ): array {
+        $settled = DB::transaction(function () use ($order, $paymentData, $provider) {
+            /** @var VoucherOrder $locked */
+            $locked = VoucherOrder::query()->whereKey($order->id)->lockForUpdate()->firstOrFail();
+
+            if ($locked->payment_status === 'paid') {
+                return false;
+            }
+
+            $fee = isset($paymentData['fee']) ? (int) round((float) $paymentData['fee']) : (int) $locked->gateway_fee_idr;
+            $total = isset($paymentData['total']) ? (int) round((float) $paymentData['total']) : (int) ($locked->total_paid_idr ?: $locked->amount_idr);
+            $net = isset($paymentData['net_amount']) ? (int) round((float) $paymentData['net_amount']) : max(0, $total - $fee);
+            $ref = isset($paymentData['invoice_id']) ? (string) $paymentData['invoice_id'] : $locked->gateway_reference;
+
+            $locked->forceFill([
+                'payment_status' => 'paid',
+                'paid_at' => $locked->paid_at ?? now()->utc(),
+                'gateway_provider' => $provider,
+                'gateway_reference' => $ref,
+                'gateway_fee_idr' => $fee,
+                'total_paid_idr' => $total,
+                'net_amount_idr' => $net,
+            ])->save();
+
+            PaymentTransaction::query()->create([
+                'voucher_order_id' => $locked->id,
+                'payment_gateway_id' => $locked->payment_gateway_id,
+                'gateway_provider' => $provider,
+                'external_id' => $ref,
+                'amount_idr' => $total,
+                'currency' => 'IDR',
+                'status' => 'paid',
+                'response_payload' => $paymentData,
+                'verified_at' => now()->utc(),
+                'is_simulated' => $locked->is_simulated,
+            ]);
+
+            return true;
+        });
+
+        $fresh = $order->fresh(['profile', 'gateway', 'items.voucher']);
+
+        if (! $settled) {
+            // If previously marked paid but fulfillment wasn't finished yet, safely resume fulfillment
+            if ($fresh->payment_status === 'paid' && ! in_array($fresh->fulfillment_status, ['fulfilled', 'processing'], true)) {
+                if ($asyncFulfill) {
+                    FulfillVoucherOrderJob::dispatch($fresh->id);
+                } else {
+                    $fresh = $this->fulfillOrder($fresh);
+                }
+            }
+
+            return ['settled' => false, 'already_paid' => true, 'order' => $fresh];
+        }
+
+        $this->notifications->notify('qris_paid', [
+            'order_code' => $fresh->order_code,
+            'package' => $fresh->profile?->name ?? '-',
+            'amount' => 'Rp'.number_format($fresh->effectiveTotalPayableIdr(), 0, ',', '.'),
+        ]);
+
+        if ($provider === 'meldapay') {
+            try {
+                app(\App\Services\Telegram\Handlers\CustomerVoucherHandler::class)->notifyAdminsMeldaPayPaid($fresh);
+            } catch (Throwable) {
+                // Safe ignore if Telegram bot unconfigured
+            }
+        }
+
+        if ($asyncFulfill) {
+            FulfillVoucherOrderJob::dispatch($fresh->id);
+        } else {
+            $fresh = $this->fulfillOrder($fresh);
+        }
+
+        return ['settled' => true, 'already_paid' => false, 'order' => $fresh->fresh(['profile', 'gateway', 'items.voucher'])];
+    }
+
+    /**
+     * Synchronize VoucherOrder payment status directly against the payment gateway (e.g., MeldaPay check/qris).
+     * Acts as instant backup when the user clicks "Cek Status" or while polling.
+     *
+     * @return array{status: string, fulfilled: bool, order: VoucherOrder, message: string}
+     */
+    public function syncPaymentStatus(VoucherOrder $order, bool $bypassCooldown = false): array
+    {
+        $order = $order->fresh(['profile', 'gateway', 'items.voucher']);
+
+        if ($order->payment_status === 'paid') {
+            if ($order->fulfillment_status !== 'fulfilled') {
+                $order = $this->fulfillOrder($order)->load(['profile', 'gateway', 'items.voucher']);
+            }
+
+            return [
+                'status' => 'paid',
+                'fulfilled' => $order->fulfillment_status === 'fulfilled',
+                'order' => $order,
+                'message' => $order->fulfillment_status === 'fulfilled'
+                    ? 'Pembayaran lunas dan kode voucher siap digunakan!'
+                    : 'Pembayaran lunas, sedang mengaktifkan voucher di router...',
+            ];
+        }
+
+        $provider = $order->providerKey();
+
+        if ($order->payment_status === 'pending' && $provider === 'meldapay' && ! empty($order->gateway_reference)) {
+            $remote = app(MeldaPayApiClient::class)->checkQris((string) $order->gateway_reference, $order->gateway, $bypassCooldown);
+
+            if ($remote['success']) {
+                $remoteStatus = (string) ($remote['status'] ?? 'pending');
+
+                if ($remoteStatus === 'paid') {
+                    $settled = $this->settleExternalPayment($order, $remote, 'meldapay', asyncFulfill: false);
+                    $fresh = $settled['order'];
+
+                    return [
+                        'status' => 'paid',
+                        'fulfilled' => $fresh->fulfillment_status === 'fulfilled',
+                        'order' => $fresh,
+                        'message' => 'Pembayaran terverifikasi lunas oleh MeldaPay!',
+                    ];
+                }
+
+                if ($remoteStatus === 'expired') {
+                    $order->forceFill(['payment_status' => 'expired'])->save();
+
+                    return [
+                        'status' => 'expired',
+                        'fulfilled' => false,
+                        'order' => $order->fresh(['profile', 'gateway', 'items.voucher']),
+                        'message' => 'Waktu pembayaran QRIS telah habis (Expired).',
+                    ];
+                }
+
+                return [
+                    'status' => 'pending',
+                    'fulfilled' => false,
+                    'order' => $order,
+                    'message' => 'Menunggu pembayaran QRIS Anda...',
+                ];
+            }
+
+            return [
+                'status' => $order->payment_status,
+                'fulfilled' => false,
+                'order' => $order,
+                'message' => (string) ($remote['error'] ?? 'Gagal mengecek status MeldaPay.'),
+            ];
+        }
+
+        if ($order->payment_status === 'pending' && $order->expires_at && $order->expires_at->isPast()) {
+            $order->forceFill(['payment_status' => 'expired'])->save();
+
+            return [
+                'status' => 'expired',
+                'fulfilled' => false,
+                'order' => $order->fresh(['profile', 'gateway', 'items.voucher']),
+                'message' => 'Waktu pembayaran telah habis (Expired).',
+            ];
+        }
+
+        if ($order->payment_status === 'pending' && $order->gateway && ! in_array($provider, ['sandbox', 'manual_qris', 'meldapay'], true)) {
+            $adapter = $this->gatewayManager->adapter($provider);
+            $remote = $adapter->queryTransactionStatus($order->gateway, $order);
+            if ($remote['verified'] && $remote['status'] === 'paid' && ($remote['amount_idr'] === null || $remote['amount_idr'] === (int) $order->amount_idr)) {
+                $settled = $this->settleExternalPayment($order, $remote, $provider, asyncFulfill: false);
+
+                return [
+                    'status' => 'paid',
+                    'fulfilled' => $settled['order']->fulfillment_status === 'fulfilled',
+                    'order' => $settled['order'],
+                    'message' => 'Pembayaran terverifikasi oleh server gateway!',
+                ];
+            }
+        }
+
+        return [
+            'status' => $order->payment_status,
+            'fulfilled' => $order->fulfillment_status === 'fulfilled',
+            'order' => $order,
+            'message' => 'Status saat ini: '.strtoupper($order->payment_status).' / '.strtoupper($order->fulfillment_status),
+        ];
+    }
+
+    /**
      * Admin manual confirmation for Manual QRIS orders (requires authenticated admin).
      */
     public function confirmManualPayment(VoucherOrder $order, User $actor): VoucherOrder
@@ -423,6 +644,7 @@ class QrisCheckoutService
                 $gross = (int) $claimed->amount_idr;
                 $cost = (int) $profile->cost_price_idr * $claimed->quantity;
                 $fee = (int) $claimed->gateway_fee_idr;
+                $netReceived = $claimed->net_amount_idr !== null ? (int) $claimed->net_amount_idr : max(0, $gross - $fee);
 
                 $sale = VoucherSale::query()->firstOrCreate(
                     ['idempotency_key' => "order:{$claimed->order_code}"],
@@ -431,7 +653,7 @@ class QrisCheckoutService
                         'voucher_profile_id' => $profile->id,
                         'router_id' => $router?->id,
                         'channel' => 'qris',
-                        'payment_method' => $claimed->gateway?->provider === 'manual_qris' ? 'qris_manual' : 'qris_auto',
+                        'payment_method' => $claimed->providerKey() === 'manual_qris' ? 'qris_manual' : 'qris_auto',
                         'voucher_order_id' => $claimed->id,
                         'customer_phone' => $claimed->customer_whatsapp,
                         'quantity' => $claimed->quantity,
@@ -441,7 +663,7 @@ class QrisCheckoutService
                         'gateway_fee_idr' => $fee,
                         'discount_idr' => 0,
                         'commission_idr' => 0,
-                        'net_profit_idr' => $gross - $cost - $fee,
+                        'net_profit_idr' => $netReceived - $cost,
                         'status' => 'completed',
                         'is_simulated' => $claimed->is_simulated,
                         'sold_at' => $claimed->paid_at ?? now()->utc(),

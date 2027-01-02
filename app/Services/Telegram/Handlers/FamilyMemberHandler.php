@@ -309,9 +309,11 @@ class FamilyMemberHandler
 
             // Check if manual_qris is configured even when auto gateway is not active
             $qrisPayload = $session['qris_payload'] ?? $invoice->qris_payload;
+            $qrisImageUrl = $session['qris_image_url'] ?? $invoice->qris_image_url;
+            $paymentLink = $session['payment_link'] ?? $invoice->payment_link;
             $provider = $session['provider'] ?? $invoice->payment_gateway;
 
-            if (empty($qrisPayload)) {
+            if (empty($qrisPayload) && empty($qrisImageUrl)) {
                 $manualGw = PaymentGateway::query()->where('provider', 'manual_qris')->first();
                 if ($manualGw && $this->gateways->adapter('manual_qris')->isConfigured($manualGw)) {
                     $static = (string) ($manualGw->getCredentials()['static_qris_payload'] ?? '');
@@ -325,21 +327,37 @@ class FamilyMemberHandler
 
             Cache::put("telegram:family_invoice_chat:{$invoice->id}", $user->telegram_chat_id, now()->addDays(2));
 
+            $isMeldaPay = $provider === 'meldapay';
             $isManual = $provider === 'manual_qris' || empty($session['success']);
+            $totalPayable = $invoice->effectiveTotalPayableIdr();
+            $buyerFee = $invoice->buyerFeeIdr();
+            $expiryLine = $invoice->payment_expires_at
+                ? "• Batas Bayar: <b>".Formatters::jakartaTime($invoice->payment_expires_at, 'H:i')."</b>\n"
+                : '';
+
+            $priceBlock = $isMeldaPay
+                ? '• Tagihan: <b>'.Formatters::rupiah($invoice->amount_idr)."</b>\n"
+                    .($buyerFee > 0 ? '• Biaya Admin: <b>'.Formatters::rupiah($buyerFee)."</b>\n" : '')
+                    .'• Total Bayar: <b>'.Formatters::rupiah($totalPayable)."</b>\n"
+                : '• Total Bayar: <b>'.Formatters::rupiah($totalPayable)."</b>\n";
+
             $caption = "💳 <b>Tagihan Bulanan TRINET</b>\n\n"
                 .'• Keluarga: <b>'.e($member->family_name)."</b>\n"
                 ."• No. Invoice: <code>{$invoice->invoice_number}</code>\n"
                 ."• Periode: <b>{$invoice->billing_period}</b>\n"
-                .'• Total Bayar: <b>'.Formatters::rupiah($invoice->amount_idr)."</b>\n"
-                .'• Jatuh Tempo: <b>'.($invoice->due_date?->format('d M Y') ?? '-')."</b>\n\n"
+                .$priceBlock
+                .'• Jatuh Tempo: <b>'.($invoice->due_date?->format('d M Y') ?? '-')."</b>\n"
+                .$expiryLine."\n"
                 .($isManual
                     ? 'Scan QRIS di atas dengan nominal pas, lalu klik <b>📸 Kirim Bukti Pembayaran</b>.'
-                    : 'Scan QRIS / buka link pembayaran di bawah. Akun langsung aktif otomatis setelah lunas.');
+                    : 'Scan QRIS / buka link pembayaran di bawah. Akun otomatis aktif & kwitansi dikirim setelah lunas.');
 
             $buttons = [
-                [['text' => '🔄 Cek Status Tagihan', 'callback_data' => "fam:inv_chk:{$invoice->id}"]],
+                [['text' => '🔄 Cek Status Pembayaran', 'callback_data' => "fam:inv_chk:{$invoice->id}"]],
             ];
-            if (! empty($session['payment_url']) && str_starts_with((string) $session['payment_url'], 'http')) {
+            if ($isMeldaPay && ! empty($paymentLink) && str_starts_with((string) $paymentLink, 'http')) {
+                $buttons[] = [['text' => '🔗 Link Pembayaran', 'url' => $paymentLink]];
+            } elseif (! $isMeldaPay && ! empty($session['payment_url']) && str_starts_with((string) $session['payment_url'], 'http')) {
                 $buttons[] = [['text' => '🌐 Buka Halaman Pembayaran', 'url' => $session['payment_url']]];
             }
             if ($isManual) {
@@ -348,8 +366,10 @@ class FamilyMemberHandler
             $buttons[] = [['text' => '⬅️ Kembali ke Portal', 'callback_data' => 'fam:portal']];
 
             if (! empty($qrisPayload)) {
-                $png = $this->qrImage->renderPng($qrisPayload, $invoice->invoice_number, (int) $invoice->amount_idr, 'TRINET TAGIHAN');
+                $png = $this->qrImage->renderPng($qrisPayload, $invoice->invoice_number, $totalPayable, 'TRINET TAGIHAN');
                 $this->api->sendPhotoBinary($user->telegram_chat_id, $png, "tagihan-{$invoice->invoice_number}.png", $caption, ['inline_keyboard' => $buttons]);
+            } elseif (! empty($qrisImageUrl)) {
+                $this->api->sendPhotoByIdOrUrl($user->telegram_chat_id, (string) $qrisImageUrl, $caption, ['inline_keyboard' => $buttons]);
             } else {
                 $this->api->sendMessage($user->telegram_chat_id, $caption."\n\nℹ️ <i>Pembayaran transfer manual juga dapat dikonfirmasi langsung dengan tombol Kirim Bukti Pembayaran.</i>", ['inline_keyboard' => $buttons]);
             }
@@ -412,19 +432,30 @@ class FamilyMemberHandler
             return;
         }
 
-        if ($invoice->status === 'paid') {
+        $sync = $this->billing->syncPaymentStatus($invoice);
+        $invoice = $sync['invoice'];
+
+        if ($sync['status'] === 'paid' || $invoice->status === 'paid') {
             $this->sendPaidReceipt($invoice, $user->telegram_chat_id);
 
             return;
         }
 
+        $isMeldaPay = $invoice->payment_gateway === 'meldapay';
+        $buttons = [
+            [['text' => '🔄 Cek Status Pembayaran', 'callback_data' => "fam:inv_chk:{$invoice->id}"]],
+        ];
+        if ($isMeldaPay && ! empty($invoice->payment_link)) {
+            $buttons[] = [['text' => '🔗 Link Pembayaran', 'url' => $invoice->payment_link]];
+        } elseif (! $isMeldaPay) {
+            $buttons[] = [['text' => '📸 Kirim Bukti Pembayaran', 'callback_data' => "fam:inv_proof:{$invoice->id}"]];
+        }
+        $buttons[] = [['text' => '🏠 Portal Member', 'callback_data' => 'fam:portal']];
+
         $this->api->sendMessage(
             $user->telegram_chat_id,
-            "ℹ️ Tagihan <code>{$invoice->invoice_number}</code> saat ini berstatus <b>".strtoupper($invoice->status).'</b> ('.Formatters::rupiah($invoice->amount_idr).').',
-            ['inline_keyboard' => [
-                [['text' => '📸 Kirim Bukti Pembayaran', 'callback_data' => "fam:inv_proof:{$invoice->id}"]],
-                [['text' => '🏠 Portal Member', 'callback_data' => 'fam:portal']],
-            ]]
+            "ℹ️ Tagihan <code>{$invoice->invoice_number}</code> saat ini berstatus <b>".strtoupper($invoice->status).'</b> ('.Formatters::rupiah($invoice->effectiveTotalPayableIdr()).").\n<i>".e($sync['message']).'</i>',
+            ['inline_keyboard' => $buttons]
         );
     }
 
@@ -504,6 +535,37 @@ class FamilyMemberHandler
 
         foreach ($chatIds as $cid) {
             $this->api->sendMessage((string) $cid, $text, $markup);
+        }
+    }
+
+    /**
+     * Send automatic Admin Telegram alert when a FamilyInvoice is auto-settled via MeldaPay.
+     */
+    public function notifyAdminsMeldaPayPaid(FamilyInvoice $invoice): void
+    {
+        if (! $this->config->isAdminAlertsEnabled() || ! $this->config->hasBotToken()) {
+            return;
+        }
+
+        $invoice->loadMissing('member');
+        $member = $invoice->member;
+        $amount = (int) $invoice->amount_idr;
+        $fee = (int) $invoice->fee_idr;
+        $total = $invoice->effectiveTotalPayableIdr();
+        $net = $invoice->net_amount_idr !== null ? (int) $invoice->net_amount_idr : max(0, $total - $fee);
+
+        $msg = "✅ <b>Tagihan Keluarga Lunas Otomatis (MeldaPay)</b>\n\n"
+            .'• Keluarga: <b>'.e($member?->family_name ?? '-').'</b> (<code>'.e($member?->access_code ?? '-')."</code>)\n"
+            ."• Invoice: <code>{$invoice->invoice_number}</code> ({$invoice->billing_period})\n"
+            .'• Ref MeldaPay: <code>'.e((string) ($invoice->gateway_reference ?? '-'))."</code>\n"
+            .'• Nominal: <b>'.Formatters::rupiah($amount)."</b>\n"
+            .'• Biaya Admin: <b>'.Formatters::rupiah($fee)."</b>\n"
+            .'• Total Dibayar: <b>'.Formatters::rupiah($total)."</b>\n"
+            .'• Bersih Masuk (Net): <b>'.Formatters::rupiah($net)."</b>\n"
+            .'• Jatuh Tempo Berikutnya: <b>'.($member?->next_due_date?->format('d M Y') ?? '-').'</b>';
+
+        foreach ($this->config->adminChatIds() as $adminId) {
+            $this->api->sendMessage($adminId, $msg);
         }
     }
 

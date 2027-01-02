@@ -12,5 +12,10 @@ readonly class CreateInvoiceResultDTO
         public array $rawResponse = [],
         public ?string $errorMessage = null,
         public bool $isSimulated = false,
+        public ?string $paymentLink = null,
+        public ?int $feeIdr = null,
+        public ?int $totalPaidIdr = null,
+        public ?int $netAmountIdr = null,
+        public ?string $expiresAtIso = null,
     ) {}
 }

@@ -40,8 +40,22 @@ class TrinetSeeder extends Seeder
             }
         }
 
-        // 2. Register Duitku & DOKU Payment Gateways (explicitly Not Configured until keys set)
+        // 2. Register MeldaPay, Duitku & DOKU Payment Gateways (explicitly Not Configured until keys set)
         $trinetGateways = [
+            [
+                'provider' => 'meldapay',
+                'display_name' => 'MeldaPay (QRIS Otomatis)',
+                'environment' => 'production',
+                'is_active' => false,
+                'is_default' => false,
+                'is_configured' => false,
+                'min_amount_idr' => 1000,
+                'max_amount_idr' => 10000000,
+                'fee_flat_idr' => 0,
+                'fee_percent' => 0,
+                'config_notes' => 'QRIS otomatis via MeldaPay (https://meldapay.com). Mendukung API Key production & sandbox (SBX_).',
+                'callback_url' => 'https://trinet.web.id/api/webhooks/meldapay',
+            ],
             [
                 'provider' => 'duitku',
                 'display_name' => 'Duitku (QRIS & Virtual Account)',
@@ -69,7 +83,7 @@ class TrinetSeeder extends Seeder
         foreach ($trinetGateways as $gw) {
             PaymentGateway::query()->firstOrCreate(
                 ['provider' => $gw['provider']],
-                array_merge($gw, ['callback_url' => 'https://trinet.web.id/api/v1/webhooks/'.$gw['provider']])
+                array_merge(['callback_url' => 'https://trinet.web.id/api/v1/webhooks/'.$gw['provider']], $gw)
             );
         }
 

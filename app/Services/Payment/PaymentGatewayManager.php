@@ -9,6 +9,7 @@ use App\Services\Payment\Adapters\DokuGatewayAdapter;
 use App\Services\Payment\Adapters\DuitkuGatewayAdapter;
 use App\Services\Payment\Adapters\GenericQrisGatewayAdapter;
 use App\Services\Payment\Adapters\ManualQrisGatewayAdapter;
+use App\Services\Payment\Adapters\MeldaPayGatewayAdapter;
 use App\Services\Payment\Adapters\MidtransGatewayAdapter;
 use App\Services\Payment\Adapters\PixpayzGatewayAdapter;
 use App\Services\Payment\Adapters\SandboxGatewayAdapter;
@@ -21,6 +22,7 @@ class PaymentGatewayManager
     protected array $adapters;
 
     public function __construct(
+        MeldaPayGatewayAdapter $meldapay,
         DuitkuGatewayAdapter $duitku,
         DokuGatewayAdapter $doku,
         MidtransGatewayAdapter $midtrans,
@@ -32,6 +34,7 @@ class PaymentGatewayManager
         SandboxGatewayAdapter $sandbox,
     ) {
         $this->adapters = [
+            'meldapay' => $meldapay,
             'duitku' => $duitku,
             'doku' => $doku,
             'midtrans' => $midtrans,

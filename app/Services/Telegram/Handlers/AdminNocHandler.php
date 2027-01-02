@@ -5,6 +5,7 @@ namespace App\Services\Telegram\Handlers;
 use App\Jobs\SendTelegramBroadcastJob;
 use App\Models\FamilyInvoice;
 use App\Models\FamilyMember;
+use App\Models\PaymentGateway;
 use App\Models\Router;
 use App\Models\RouterMetric;
 use App\Models\TelegramUser;
@@ -13,6 +14,7 @@ use App\Models\VoucherOrder;
 use App\Models\VoucherProfile;
 use App\Services\Family\FamilyBillingService;
 use App\Services\Finance\FinancialReportService;
+use App\Services\Payment\Clients\MeldaPayApiClient;
 use App\Services\Payment\QrisCheckoutService;
 use App\Services\RouterOS\RouterProviderManager;
 use App\Services\Telegram\TelegramApiClient;
@@ -364,6 +366,19 @@ class AdminNocHandler
         $ram = $metric ? number_format((float) $metric->memory_used_percent, 1).'%' : 'N/A';
         $uptime = Formatters::uptime($router?->uptime_seconds);
 
+        $meldaPayBlock = '';
+        $meldaGw = PaymentGateway::query()->where('provider', 'meldapay')->where('is_active', true)->first();
+        $meldaClient = app(MeldaPayApiClient::class);
+        if ($meldaGw && $meldaClient->isConfigured($meldaGw)) {
+            $bal = Cache::remember('meldapay:admin_balance', 60, fn () => $meldaClient->getBalance($meldaGw));
+            if (! empty($bal['success'])) {
+                $meldaPayBlock = "\n\n💳 <b>Saldo MeldaPay:</b>\n"
+                    .'• Tersedia: <b>'.Formatters::rupiah((int) ($bal['balance'] ?? 0))."</b>\n"
+                    .'• Pending: <b>'.Formatters::rupiah((int) ($bal['pending_balance'] ?? 0))."</b>\n"
+                    .'• Total: <b>'.Formatters::rupiah((int) ($bal['total_balance'] ?? 0)).'</b>';
+            }
+        }
+
         $text = "📊 <b>Ringkasan TRINET NOC & Omzet</b>\n\n"
             .'🖥️ <b>Router:</b> '.e($router?->name ?? 'Belum dikonfigurasi').' ('.strtoupper((string) ($router?->status ?? 'offline')).")\n"
             ."• CPU: <b>{$cpu}</b> · RAM: <b>{$ram}</b> · Uptime: <b>{$uptime}</b>\n"
@@ -374,7 +389,8 @@ class AdminNocHandler
             ."📈 <b>Omzet Bulan Ini:</b>\n"
             .'• Voucher: <b>'.Formatters::rupiah($kpis['month_revenue_idr'])."</b>\n"
             .'• Member Keluarga: <b>'.Formatters::rupiah($familyMonth)."</b>\n\n"
-            ."⚠️ Order QRIS Pending: <b>{$pendingOrders}</b> · Member Terisolir: <b>{$isolatedMembers}</b>";
+            ."⚠️ Order QRIS Pending: <b>{$pendingOrders}</b> · Member Terisolir: <b>{$isolatedMembers}</b>"
+            .$meldaPayBlock;
 
         $this->sendOrEdit($user->telegram_chat_id, $messageId, $text, ['inline_keyboard' => [
             [['text' => '🔄 Refresh', 'callback_data' => 'adm:summary']],
