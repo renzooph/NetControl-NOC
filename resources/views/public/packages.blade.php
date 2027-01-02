@@ -1,9 +1,9 @@
-<x-layouts.public title="Paket Internet Keluarga & Voucher" :showMobileNav="true">
+<x-layouts.public title="Paket Bulanan & Voucher" :showMobileNav="true">
     <div class="max-w-6xl mx-auto px-4 sm:px-6 py-12 space-y-12">
         <div class="max-w-2xl">
             <div class="text-xs font-mono font-semibold uppercase tracking-wider text-sky-600">Transparan & Tanpa Biaya Tersembunyi</div>
-            <h1 class="text-3xl font-extrabold tracking-tight text-slate-900 mt-1">Paket Bulanan Keluarga & Voucher TRINET</h1>
-            <p class="text-sm text-slate-600 mt-2">Semua kecepatan ditampilkan secara jujur dalam satuan Mbps dengan manajemen antrean CAKE Anti-Lag.</p>
+            <h1 class="text-3xl font-extrabold tracking-tight text-slate-900 mt-1">Paket Bulanan & Voucher TRINET</h1>
+            <p class="text-sm text-slate-600 mt-2">Semua kecepatan ditampilkan secara jujur dalam satuan Mbps dengan pembagian koneksi rata dan anti-lag.</p>
         </div>
 
         <div class="grid md:grid-cols-3 gap-6">
@@ -17,7 +17,7 @@
                         <p class="text-xs text-slate-500">{{ $pkg->description }}</p>
                         <div class="font-mono text-3xl font-extrabold text-slate-900">{{ \App\Support\Formatters::rupiah($pkg->monthly_price_idr) }}<span class="text-xs font-sans font-normal text-slate-500">/bln</span></div>
                         <div class="text-xs font-mono text-sky-700 font-bold">{{ $pkg->speedLabel() }} · Upload {{ \App\Support\Formatters::mbpsNumber($pkg->upload_mbps) }} Mbps</div>
-                        <div class="text-xs text-slate-600">Rekomendasi: <strong>{{ $pkg->recommended_devices }}</strong></div>
+                        <div class="text-xs text-slate-600">Nyaman untuk {{ trim(str_ireplace('perangkat', '', $pkg->recommended_devices)) }} perangkat sekaligus</div>
                     </div>
                     <a href="https://wa.me/{{ $supportWa }}?text={{ urlencode('Halo TRINET, saya mau daftar paket '.$pkg->name) }}" target="_blank"
                        class="mt-6 block w-full text-center py-3 rounded-xl bg-[#0F172A] hover:bg-slate-800 text-white text-xs font-bold">

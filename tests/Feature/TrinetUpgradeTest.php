@@ -44,8 +44,34 @@ class TrinetUpgradeTest extends TestCase
 
     public function test_trinet_public_kyc_pages_storefront_member_and_captive_portal_render_without_login(): void
     {
-        $this->get('/')->assertOk()->assertSee('TRINET')->assertSee('TRINET Home Family');
-        $this->get('/paket')->assertOk()->assertSee('TRINET Home Lite');
+        $this->get('/')
+            ->assertOk()
+            ->assertSee('TRINET')
+            ->assertSee('TRINET Home Family')
+            ->assertSee('Jalur Fiber 300 Mbps')
+            ->assertSee('Sinyal Rata & Anti-Lag')
+            ->assertSee('Bayar QRIS Langsung Aktif')
+            ->assertSee('Admin Warga Sendiri')
+            ->assertSee('Satu Kode untuk Semua Perangkat di Rumah')
+            ->assertSee('Nyaman untuk 3–5 perangkat sekaligus')
+            ->assertSee('Pas untuk keluarga kecil atau kos. Lancar dipakai belajar online, scrolling, dan nonton video HD.')
+            ->assertSee('Langsung Online dalam 3 Langkah')
+            ->assertSee('Sering Ditanyakan')
+            ->assertSee('Area Layanan:')
+            ->assertDontSee('Backbone')
+            ->assertDontSee('backbone')
+            ->assertDontSee('CAKE & FQ-CoDel')
+            ->assertDontSee('CAKE Anti-Lag')
+            ->assertDontSee('bufferbloat')
+            ->assertDontSee('MAC Cookie')
+            ->assertDontSee('Soft-Isolir')
+            ->assertDontSee('NOC Controller Login');
+
+        $this->get('/paket')
+            ->assertOk()
+            ->assertSee('TRINET Home Lite')
+            ->assertDontSee('CAKE Anti-Lag')
+            ->assertDontSee('NOC Controller Login');
         $this->get('/tentang')->assertOk()->assertSee('TRINET');
         $this->get('/syarat-ketentuan')->assertOk()->assertSee('Syarat');
         $this->get('/kebijakan-privasi')->assertOk()->assertSee('Privasi');
@@ -54,6 +80,9 @@ class TrinetUpgradeTest extends TestCase
         $this->get('/cek-pesanan')->assertOk()->assertSee('Cek Pesanan Voucher');
         $this->get('/member')->assertOk()->assertSee('Portal Member Keluarga');
         $this->get('/captive-portal')->assertOk()->assertSee('login.trinet.web.id');
+
+        // Login route remains directly accessible even though removed from public footer
+        $this->get('/login')->assertOk();
 
         // Subdomain noc.trinet.web.id redirects root to /admin
         $this->get('http://noc.trinet.web.id/')->assertRedirect(route('dashboard'));

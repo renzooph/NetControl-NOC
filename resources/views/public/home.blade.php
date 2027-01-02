@@ -13,12 +13,12 @@
                 </h1>
 
                 <p class="text-base sm:text-lg text-slate-600 leading-relaxed max-w-2xl">
-                    Didukung backbone fiber <strong class="font-mono text-slate-900">300 Mbps</strong> dengan manajemen antrean pintar <strong class="text-slate-900">CAKE Anti-Lag QoS</strong> agar gaming, meeting WFH, dan streaming keluarga berjalan lancar tanpa saling berebut bandwidth.
+                    Didukung jalur fiber <strong class="font-mono text-slate-900">300 Mbps</strong> dengan pengaturan koneksi rata dan anti-lag agar main game, kerja dari rumah, dan streaming sekeluarga tetap lancar tanpa saling tarik.
                 </p>
 
                 <div class="flex flex-wrap items-center gap-3 pt-2">
                     <a href="#paket-keluarga" class="px-6 py-3.5 rounded-xl bg-[#0F172A] hover:bg-slate-800 text-white text-sm font-semibold shadow-sm transition">
-                        Lihat Paket Keluarga
+                        Lihat Paket Bulanan
                     </a>
                     <a href="{{ route('portal.voucher') }}" class="px-6 py-3.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-900 text-sm font-semibold transition">
                         Beli Voucher Instan &rarr;
@@ -30,19 +30,19 @@
             <div class="mt-14 pt-8 border-t border-slate-200/80 grid grid-cols-2 lg:grid-cols-4 gap-4 text-xs">
                 <div class="flex items-center gap-3">
                     <div class="h-9 w-9 rounded-xl bg-sky-50 text-sky-600 flex items-center justify-center shrink-0"><i data-lucide="zap" class="w-4 h-4"></i></div>
-                    <div><div class="font-bold text-slate-900">Jaringan Fiber Stabil</div><div class="text-slate-500">Backbone 300 Mbps terkelola</div></div>
+                    <div><div class="font-bold text-slate-900">Jalur Fiber 300 Mbps</div><div class="text-slate-500">Koneksi kencang dan tidak gampang putus untuk dipakai seharian.</div></div>
                 </div>
                 <div class="flex items-center gap-3">
                     <div class="h-9 w-9 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0"><i data-lucide="gauge" class="w-4 h-4"></i></div>
-                    <div><div class="font-bold text-slate-900">Anti-Lag QoS</div><div class="text-slate-500">CAKE & FQ-CoDel bebas bufferbloat</div></div>
+                    <div><div class="font-bold text-slate-900">Sinyal Rata &amp; Anti-Lag</div><div class="text-slate-500">Main game dan video call tetap mulus meski HP lain sedang streaming.</div></div>
                 </div>
                 <div class="flex items-center gap-3">
                     <div class="h-9 w-9 rounded-xl bg-slate-100 text-slate-800 flex items-center justify-center shrink-0"><i data-lucide="qr-code" class="w-4 h-4"></i></div>
-                    <div><div class="font-bold text-slate-900">Pembayaran QRIS Otomatis</div><div class="text-slate-500">Kode aktif seketika setelah lunas</div></div>
+                    <div><div class="font-bold text-slate-900">Bayar QRIS Langsung Aktif</div><div class="text-slate-500">Begitu lunas, kode langsung keluar dan bisa dipakai saat itu juga.</div></div>
                 </div>
                 <div class="flex items-center gap-3">
                     <div class="h-9 w-9 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center shrink-0"><i data-lucide="headset" class="w-4 h-4"></i></div>
-                    <div><div class="font-bold text-slate-900">Dukungan Lokal Cepat</div><div class="text-slate-500">Teknisi siap bantu via WhatsApp</div></div>
+                    <div><div class="font-bold text-slate-900">Admin Warga Sendiri</div><div class="text-slate-500">Ada kendala? Langsung chat WhatsApp, ditangani cepat tanpa antre CS.</div></div>
                 </div>
             </div>
         </div>
@@ -52,11 +52,11 @@
     <section id="paket-keluarga" class="max-w-6xl mx-auto px-4 sm:px-6 py-16">
         <div class="flex flex-wrap items-end justify-between gap-4 mb-10">
             <div>
-                <div class="text-xs font-mono font-semibold uppercase tracking-wider text-sky-600">Paket Bulanan Keluarga</div>
-                <h2 class="text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900 mt-1">Satu Kode Keluarga, Seluruh Perangkat Nyaman</h2>
-                <p class="text-sm text-slate-600 mt-2 max-w-xl">Kuota tanpa batas (Unlimited), tanggal jatuh tempo fleksibel per rumah, dan profil Anti-Lag QoS terpisah untuk setiap keluarga.</p>
+                <div class="text-xs font-mono font-semibold uppercase tracking-wider text-sky-600">PAKET BULANAN</div>
+                <h2 class="text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900 mt-1">Satu Kode untuk Semua Perangkat di Rumah</h2>
+                <p class="text-sm text-slate-600 mt-2 max-w-xl">Kuota unlimited tanpa batasan pemakaian, tanggal bayar fleksibel mengikuti tanggal pasang, dan kecepatan tiap rumah diatur terpisah agar tidak saling tarik.</p>
             </div>
-            <a href="{{ route('portal.member') }}" class="text-xs font-semibold text-sky-600 hover:text-sky-700">Sudah berlangganan? Buka Portal Member &rarr;</a>
+            <a href="{{ route('portal.member') }}" class="text-xs font-semibold text-sky-600 hover:text-sky-700">Sudah berlangganan? Cek tagihan di Portal Member &rarr;</a>
         </div>
 
         <div class="grid md:grid-cols-3 gap-6">
@@ -83,10 +83,10 @@
                         </div>
 
                         <ul class="space-y-2.5 text-xs text-slate-600">
-                            <li class="flex items-center gap-2"><i data-lucide="check" class="w-4 h-4 text-emerald-500 shrink-0"></i><span>Rekomendasi <strong>{{ $pkg->recommended_devices }}</strong> bersamaan</span></li>
-                            <li class="flex items-center gap-2"><i data-lucide="check" class="w-4 h-4 text-emerald-500 shrink-0"></i><span>Unlimited Kuota (Tanpa FUP)</span></li>
-                            <li class="flex items-center gap-2"><i data-lucide="check" class="w-4 h-4 text-emerald-500 shrink-0"></i><span><strong>Anti-Lag QoS</strong> (CAKE + FQ-CoDel)</span></li>
-                            <li class="flex items-center gap-2"><i data-lucide="check" class="w-4 h-4 text-emerald-500 shrink-0"></i><span>Auto-login MAC Cookie & Portal Cek Tagihan</span></li>
+                            <li class="flex items-center gap-2"><i data-lucide="check" class="w-4 h-4 text-emerald-500 shrink-0"></i><span>Nyaman untuk {{ trim(str_ireplace('perangkat', '', $pkg->recommended_devices)) }} perangkat sekaligus</span></li>
+                            <li class="flex items-center gap-2"><i data-lucide="check" class="w-4 h-4 text-emerald-500 shrink-0"></i><span>Kuota Unlimited (bebas FUP)</span></li>
+                            <li class="flex items-center gap-2"><i data-lucide="check" class="w-4 h-4 text-emerald-500 shrink-0"></i><span>Pembagian koneksi rata &amp; anti-lag</span></li>
+                            <li class="flex items-center gap-2"><i data-lucide="check" class="w-4 h-4 text-emerald-500 shrink-0"></i><span>Cukup login sekali (tersambung otomatis) + cek tagihan online</span></li>
                         </ul>
                     </div>
 
@@ -136,15 +136,15 @@
     {{-- How It Works (3 Simple Steps) --}}
     <section class="max-w-6xl mx-auto px-4 sm:px-6 py-16">
         <div class="text-center max-w-xl mx-auto mb-10">
-            <div class="text-xs font-mono font-semibold uppercase tracking-wider text-sky-600">Cara Kerja</div>
-            <h2 class="text-2xl font-extrabold tracking-tight text-slate-900 mt-1">Terkoneksi dalam 3 Langkah Sederhana</h2>
+            <div class="text-xs font-mono font-semibold uppercase tracking-wider text-sky-600">CARA BERLANGGANAN</div>
+            <h2 class="text-2xl font-extrabold tracking-tight text-slate-900 mt-1">Langsung Online dalam 3 Langkah</h2>
         </div>
 
         <div class="grid md:grid-cols-3 gap-6">
             @foreach ([
-                ['num' => '01', 'title' => 'Pilih Paket', 'desc' => 'Pilih paket bulanan keluarga atau voucher hotspot sesuai kebutuhan kecepatan Mbps Anda.'],
-                ['num' => '02', 'title' => 'Bayar QRIS / Transfer', 'desc' => 'Selesaikan pembayaran lewat QRIS otomatis, Virtual Account, atau konfirmasi langsung ke admin.'],
-                ['num' => '03', 'title' => 'Aktif Otomatis', 'desc' => 'Kode voucher atau profil keluarga langsung aktif di router MikroTik TRINET tanpa menunggu lama.'],
+                ['num' => '01', 'title' => 'Pilih Paket', 'desc' => 'Tentukan paket bulanan untuk di rumah atau beli voucher sesuai kebutuhan.'],
+                ['num' => '02', 'title' => 'Bayar Praktis', 'desc' => 'Selesaikan pembayaran lewat QRIS, Virtual Account, transfer bank, atau bayar tunai ke admin.'],
+                ['num' => '03', 'title' => 'Langsung Aktif', 'desc' => 'Setelah lunas, kode voucher atau akun bulanan otomatis aktif dan langsung bisa dipakai tanpa tunggu lama.'],
             ] as $step)
                 <div class="rounded-2xl border border-slate-200 bg-white p-6 space-y-2.5">
                     <span class="font-mono text-xs font-bold text-sky-600 bg-sky-50 px-2.5 py-1 rounded-lg">{{ $step['num'] }}</span>
@@ -158,16 +158,16 @@
     {{-- FAQ Accordion --}}
     <section id="faq" class="max-w-4xl mx-auto px-4 sm:px-6 py-12">
         <div class="text-center mb-8">
-            <div class="text-xs font-mono font-semibold uppercase tracking-wider text-sky-600">Pertanyaan Umum</div>
-            <h2 class="text-2xl font-extrabold tracking-tight text-slate-900 mt-1">Bantuan & FAQ TRINET</h2>
+            <div class="text-xs font-mono font-semibold uppercase tracking-wider text-sky-600">PERTANYAAN UMUM</div>
+            <h2 class="text-2xl font-extrabold tracking-tight text-slate-900 mt-1">Sering Ditanyakan</h2>
         </div>
 
         <div class="space-y-3" x-data="{ open: 1 }">
             @foreach ([
-                1 => ['q' => 'Bagaimana cara login setelah membeli voucher Wi-Fi TRINET?', 'a' => 'Hubungkan perangkat ke Wi-Fi TRINET-Hotspot, buka halaman login (login.trinet.web.id), masukkan kode voucher Anda, lalu klik Masuk Jaringan.'],
-                2 => ['q' => 'Bagaimana kebijakan perangkat untuk Paket Bulanan Keluarga?', 'a' => 'Setiap keluarga mendapatkan 1 Kode Akses Keluarga (contoh: KEL-BUDI) yang dapat digunakan oleh beberapa perangkat (4 hingga 15 perangkat sesuai paket) dengan fitur MAC Cookie agar perangkat tidak perlu login berulang.'],
-                3 => ['q' => 'Bagaimana cara melihat dan membayar tagihan bulanan keluarga?', 'a' => 'Buka halaman Portal Member (/member), masukkan Kode Keluarga atau nomor WhatsApp terdaftar untuk melihat tanggal tempo, jumlah perangkat aktif, dan tombol pembayaran.'],
-                4 => ['q' => 'Apa yang terjadi jika telat membayar tagihan bulanan?', 'a' => 'TRINET menyediakan masa tenggang (default 3 hari). Setelah melewati masa tenggang, koneksi masuk mode Soft-Isolir (1 Mbps) agar Anda tetap bisa membuka Portal Member untuk melunasi tagihan dan otomatis aktif kembali.'],
+                1 => ['q' => 'Bagaimana cara login setelah beli voucher Wi-Fi?', 'a' => 'Sambungkan HP ke Wi-Fi TRINET-Hotspot. Halaman login (login.trinet.web.id) akan terbuka otomatis—tinggal masukkan kode voucher Anda, lalu klik Masuk.'],
+                2 => ['q' => 'Satu paket bulanan bisa dipakai berapa HP?', 'a' => 'Setiap rumah mendapat 1 kode akses khusus (misalnya: KEL-BUDI) yang bisa dipakai bersama untuk 4 sampai 15 perangkat sesuai paket. Cukup login sekali di awal, selanjutnya perangkat akan tersambung otomatis tanpa perlu mengetik ulang kode.'],
+                3 => ['q' => 'Bagaimana cara cek dan bayar tagihan bulanan?', 'a' => 'Buka menu Member di bagian bawah, lalu masukkan Kode Keluarga atau nomor WhatsApp yang terdaftar. Tanggal jatuh tempo, jumlah perangkat aktif, dan tombol pembayaran semuanya ada di sana.'],
+                4 => ['q' => 'Bagaimana kalau telat bayar tagihan bulanan?', 'a' => 'Tenang, ada masa tenggang selama 3 hari. Kalau lewat dari itu, kecepatan sementara diturunkan ke 1 Mbps supaya Anda tetap bisa membuka menu Member untuk melunasi tagihan. Begitu lunas, kecepatan langsung normal kembali.'],
             ] as $idx => $faq)
                 <div class="rounded-2xl border border-slate-200 bg-white overflow-hidden">
                     <button type="button" @click="open = open === {{ $idx }} ? null : {{ $idx }}"

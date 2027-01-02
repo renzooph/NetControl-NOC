@@ -68,7 +68,7 @@
             {{-- Mobile Dropdown --}}
             <div x-show="mobileMenu" x-transition class="md:hidden border-t border-slate-200 bg-white px-4 py-4 space-y-2 text-sm font-semibold text-slate-700" style="display:none;">
                 <a href="{{ route('public.home') }}" class="block py-2 px-3 rounded-lg hover:bg-slate-50">Beranda</a>
-                <a href="{{ route('public.packages') }}" class="block py-2 px-3 rounded-lg hover:bg-slate-50">Paket Bulanan Keluarga</a>
+                <a href="{{ route('public.packages') }}" class="block py-2 px-3 rounded-lg hover:bg-slate-50">Paket Bulanan</a>
                 <a href="{{ route('portal.voucher') }}" class="block py-2 px-3 rounded-lg hover:bg-slate-50">Beli Voucher Wi-Fi</a>
                 <a href="{{ route('portal.member') }}" class="block py-2 px-3 rounded-lg hover:bg-slate-50">Portal Member & Cek Tagihan</a>
                 <a href="{{ route('portal.order-check') }}" class="block py-2 px-3 rounded-lg hover:bg-slate-50">Cek Pesanan Voucher</a>
@@ -92,18 +92,18 @@
                         <span class="h-7 w-7 rounded-lg bg-[#0F172A] text-white font-extrabold flex items-center justify-center text-xs">T</span>
                         <span class="text-sm font-extrabold text-slate-900">{{ $brandName }}</span>
                     </div>
-                    <p class="leading-relaxed text-slate-500">{{ $legalEntity }}. Dikelola dengan manajemen bandwidth pintar CAKE Anti-Lag QoS untuk pengalaman belajar, bekerja, dan hiburan rumahan yang stabil.</p>
+                    <p class="leading-relaxed text-slate-500">TRINET — Layanan Wi-Fi rumahan dan voucher hotspot untuk warga sekitar. Koneksi fiber yang diatur rapi agar nyaman dipakai kerja, belajar, mabar, dan santai setiap hari.</p>
                     <div class="space-y-1 text-slate-500 pt-1">
-                        <div><strong class="text-slate-700">Alamat Layanan:</strong> {{ $address }}</div>
-                        <div><strong class="text-slate-700">Email Resmi:</strong> <a href="mailto:{{ $supportEmail }}" class="text-sky-600 hover:underline">{{ $supportEmail }}</a></div>
-                        <div><strong class="text-slate-700">WhatsApp Layanan:</strong> <a href="https://wa.me/{{ $supportWa }}" target="_blank" class="text-sky-600 hover:underline">+{{ $supportWa }}</a></div>
+                        <div><strong class="text-slate-700">Area Layanan:</strong> {{ $address }}</div>
+                        <div><strong class="text-slate-700">Email:</strong> <a href="mailto:{{ $supportEmail }}" class="text-sky-600 hover:underline">{{ $supportEmail }}</a></div>
+                        <div><strong class="text-slate-700">WhatsApp:</strong> <a href="https://wa.me/{{ $supportWa }}" target="_blank" class="text-sky-600 hover:underline">+{{ $supportWa }}</a></div>
                     </div>
                 </div>
 
                 <div class="md:col-span-2 space-y-2.5">
                     <div class="text-[11px] font-bold uppercase tracking-wider text-slate-900">Layanan</div>
                     <ul class="space-y-2">
-                        <li><a href="{{ route('public.packages') }}" class="hover:text-slate-900">Paket Keluarga</a></li>
+                        <li><a href="{{ route('public.packages') }}" class="hover:text-slate-900">Paket Bulanan</a></li>
                         <li><a href="{{ route('portal.voucher') }}" class="hover:text-slate-900">Voucher Hotspot</a></li>
                         <li><a href="{{ route('portal.member') }}" class="hover:text-slate-900">Portal Member</a></li>
                         <li><a href="{{ route('portal.order-check') }}" class="hover:text-slate-900">Cek Pesanan</a></li>
@@ -117,13 +117,12 @@
                         <li><a href="{{ route('public.terms') }}" class="hover:text-slate-900">Syarat & Ketentuan</a></li>
                         <li><a href="{{ route('public.privacy') }}" class="hover:text-slate-900">Kebijakan Privasi</a></li>
                         <li><a href="{{ route('public.refund') }}" class="hover:text-slate-900">Kebijakan Pengembalian</a></li>
-                        <li><a href="{{ route('login') }}" class="text-slate-400 hover:text-slate-700">NOC Controller Login</a></li>
                     </ul>
                 </div>
 
                 <div class="md:col-span-3 space-y-2.5">
                     <div class="text-[11px] font-bold uppercase tracking-wider text-slate-900">Metode Pembayaran</div>
-                    <p class="text-slate-500">Mendukung pembayaran non-tunai instan terverifikasi & transfer lokal.</p>
+                    <p class="text-slate-500">Bisa bayar praktis lewat QRIS, transfer bank, atau tunai langsung ke admin/agen.</p>
                     <div class="flex flex-wrap gap-1.5 pt-1">
                         <span class="px-2.5 py-1 rounded-lg border border-slate-200 bg-slate-50 font-mono text-[11px] font-bold text-slate-800">QRIS</span>
                         <span class="px-2.5 py-1 rounded-lg border border-slate-200 bg-slate-50 font-mono text-[11px] font-bold text-slate-800">Virtual Account</span>

@@ -86,7 +86,7 @@ class TrinetSeeder extends Seeder
             [
                 'slug' => 'trinet-home-lite',
                 'name' => 'TRINET Home Lite',
-                'description' => 'Ideal untuk keluarga kecil, belajar online, browsing, dan streaming HD tanpa buffer.',
+                'description' => 'Pas untuk keluarga kecil atau kos. Lancar dipakai belajar online, scrolling, dan nonton video HD.',
                 'download_mbps' => 15.00,
                 'upload_mbps' => 10.00,
                 'burst_download_mbps' => 20.00,
@@ -102,7 +102,7 @@ class TrinetSeeder extends Seeder
             [
                 'slug' => 'trinet-home-family',
                 'name' => 'TRINET Home Family',
-                'description' => 'Paket favorit rumah tangga: stabil untuk gaming kompetitif, meeting WFH, dan Smart TV bersamaan.',
+                'description' => 'Paket favorit di rumah: nyaman untuk mabar, kerja dari rumah, dan nonton Smart TV barengan.',
                 'download_mbps' => 25.00,
                 'upload_mbps' => 15.00,
                 'burst_download_mbps' => 35.00,
@@ -118,7 +118,7 @@ class TrinetSeeder extends Seeder
             [
                 'slug' => 'trinet-home-pro',
                 'name' => 'TRINET Home Pro',
-                'description' => 'Kecepatan tinggi dengan prioritas CAKE Anti-Lag QoS untuk keluarga besar, kreator, dan usaha rumahan.',
+                'description' => 'Kecepatan ekstra kencang dan stabil untuk rumah ramai, bikin konten, atau usaha rumahan.',
                 'download_mbps' => 40.00,
                 'upload_mbps' => 25.00,
                 'burst_download_mbps' => 50.00,
