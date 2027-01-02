@@ -167,6 +167,7 @@ return [
         'timeout' => (int) env('MELDAPAY_TIMEOUT', 10),
         'rate_limit_retry_ms' => (int) env('MELDAPAY_RATE_LIMIT_RETRY_MS', 1100),
         'check_cache_seconds' => (int) env('MELDAPAY_CHECK_CACHE_SECONDS', 5),
+        'poll_delay_ms' => (int) env('MELDAPAY_POLL_DELAY_MS', 650),
     ],
 
     /*

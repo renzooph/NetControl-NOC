@@ -107,10 +107,32 @@ class TelegramBotTest extends TestCase
         $this->assertStringContainsString('010212', $dynamicQris);
         $this->assertStringContainsString('54045000', $dynamicQris);
 
-        // Verify server-side PNG rendering works cleanly with valid PNG magic bytes
-        $png = app(TelegramQrImageService::class)->renderPng($dynamicQris, 'ORD-TEST-01', 5000);
+        // Verify server-side QR matrix & PNG rendering encode the real EMVCo payload (NOT empty Version 1 21x21!)
+        $qrService = app(TelegramQrImageService::class);
+        $matrix = $qrService->buildMatrix($dynamicQris);
+        $this->assertGreaterThan(1, $matrix->getVersion()->getVersionNumber(), 'QRIS matrix must not be Version 1');
+        $this->assertGreaterThan(45, $matrix->getSize(), 'QRIS matrix must be much larger than 21x21');
+
+        $png = $qrService->renderPng($dynamicQris, 'ORD-TEST-01', 5000);
         $this->assertStringStartsWith("\x89PNG\r\n\x1a\n", $png);
-        $this->assertGreaterThan(500, strlen($png));
+        $this->assertGreaterThan(1000, strlen($png));
+        // Inspect PNG IHDR dimensions (bytes 16..23) -> must be >= 640px wide for Telegram compression safety
+        $dims = unpack('Nwidth/Nheight', substr($png, 16, 8));
+        $this->assertGreaterThanOrEqual(640, $dims['width']);
+        $this->assertGreaterThanOrEqual(640, $dims['height']);
+
+        // Reject invalid / short / order-code payloads & log error to telegram_logs
+        try {
+            $qrService->renderPng('ORD-SHORT-INVALID', 'ORD-SHORT-INVALID', 5000, 'TRINET QRIS', '99999');
+            $this->fail('Expected InvalidArgumentException for non-EMVCo payload.');
+        } catch (\InvalidArgumentException $e) {
+            $this->assertStringContainsString('000201', $e->getMessage());
+        }
+        $this->assertDatabaseHas('telegram_logs', [
+            'event_type' => 'qris_invalid_payload',
+            'command_or_action' => 'ORD-SHORT-INVALID',
+            'status' => 'failed',
+        ]);
 
         PaymentGateway::query()->update(['is_default' => false]);
         $manual = PaymentGateway::query()->where('provider', 'manual_qris')->firstOrFail();

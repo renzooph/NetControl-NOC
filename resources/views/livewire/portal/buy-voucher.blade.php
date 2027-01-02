@@ -236,8 +236,9 @@
                             <p class="text-[11px] text-emerald-800">Klik tombol WhatsApp di bawah — Order ID, PIN, dan detail paket sudah terisi otomatis. Kamu tinggal lampirkan bukti bayar lalu kirim.</p>
                         </div>
                     @elseif ($isMeldaPay)
-                        <div class="max-w-md mx-auto rounded-xl bg-sky-50 border border-sky-200 p-3 text-xs text-sky-900">
-                            Setelah Anda menyelesaikan pembayaran QRIS, halaman ini akan <strong>otomatis menampilkan kode voucher</strong> tanpa perlu konfirmasi manual.
+                        <div class="max-w-md mx-auto rounded-xl bg-sky-50 border border-sky-200 p-3 text-xs text-sky-900 flex items-center justify-center gap-2">
+                            <span class="h-2 w-2 rounded-full bg-sky-500 animate-pulse shrink-0"></span>
+                            <span>Status pembayaran dicek otomatis — kode voucher langsung tampil setelah Anda menyelesaikan pembayaran QRIS.</span>
                         </div>
                     @endif
 
@@ -246,12 +247,6 @@
                             <a href="{{ $waConfirmUrl }}" target="_blank" rel="noopener noreferrer"
                                class="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs transition">
                                 Konfirmasi Pembayaran via WhatsApp &rarr;
-                            </a>
-                        @endif
-                        @if ($isMeldaPay && ! empty($activeOrder->payment_link))
-                            <a href="{{ $activeOrder->payment_link }}" target="_blank" rel="noopener noreferrer"
-                               class="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border border-sky-300 bg-sky-50 hover:bg-sky-100 text-sky-800 text-xs font-bold transition">
-                                Buka Halaman Pembayaran MeldaPay &rarr;
                             </a>
                         @endif
                         <button type="button" wire:click="checkOrderStatus" class="px-5 py-2.5 rounded-xl bg-[#0F172A] hover:bg-slate-800 text-white text-xs font-bold cursor-pointer">

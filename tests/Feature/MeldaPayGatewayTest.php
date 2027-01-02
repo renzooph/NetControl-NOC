@@ -16,10 +16,12 @@ use App\Models\VoucherProfile;
 use App\Models\VoucherSale;
 use App\Services\Family\FamilyBillingService;
 use App\Services\Payment\Clients\MeldaPayApiClient;
+use App\Services\Payment\MeldaPayAutoPollService;
 use App\Services\Payment\QrisCheckoutService;
 use App\Services\Telegram\Handlers\AdminNocHandler;
 use App\Services\Telegram\Handlers\CustomerVoucherHandler;
 use App\Services\Telegram\Handlers\FamilyMemberHandler;
+use App\Services\Telegram\TelegramQrImageService;
 use Carbon\Carbon;
 use Database\Seeders\HotspotVoucherSeeder;
 use Database\Seeders\MockInfrastructureSeeder;
@@ -47,9 +49,10 @@ class MeldaPayGatewayTest extends TestCase
             TrinetSeeder::class,
         ]);
 
-        // Keep retry delay tiny inside tests while still executing the real retry loop
+        // Keep retry & poll delays tiny inside tests while still exercising real loops
         config()->set('netcontrol.meldapay.rate_limit_retry_ms', 1);
         config()->set('netcontrol.meldapay.check_cache_seconds', 5);
+        config()->set('netcontrol.meldapay.poll_delay_ms', 0);
     }
 
     protected function configureMeldaPayAsDefault(string $apiKey = 'LIVE_MELDAPAY_KEY_123', string $webhookSecret = 'whsec_meldapay_test_secret'): PaymentGateway
@@ -198,8 +201,9 @@ class MeldaPayGatewayTest extends TestCase
             ->call('selectProfile', $profile->id)
             ->call('createOrder')
             ->assertSee('Biaya Admin QRIS')
-            ->assertSee('Buka Halaman Pembayaran MeldaPay')
             ->assertSee('Cek Status Pembayaran')
+            ->assertDontSee('Buka Halaman Pembayaran MeldaPay')
+            ->assertDontSee('https://meldapay.com/pay/INV-BUYER-FEE')
             ->assertDontSee('Konfirmasi Pembayaran via WhatsApp');
 
         $buyerOrder = VoucherOrder::query()->where('gateway_reference', 'INV-BUYER-FEE')->firstOrFail();
@@ -211,7 +215,8 @@ class MeldaPayGatewayTest extends TestCase
             ->call('selectProfile', $profile->id)
             ->call('createOrder')
             ->assertDontSee('Biaya Admin QRIS')
-            ->assertSee('Buka Halaman Pembayaran MeldaPay')
+            ->assertDontSee('Buka Halaman Pembayaran MeldaPay')
+            ->assertDontSee('https://meldapay.com/pay/INV-MERCHANT-FEE')
             ->assertDontSee('Konfirmasi Pembayaran via WhatsApp');
 
         $merchantOrder = VoucherOrder::query()->where('gateway_reference', 'INV-MERCHANT-FEE')->firstOrFail();
@@ -292,17 +297,45 @@ class MeldaPayGatewayTest extends TestCase
             'role' => 'customer',
         ]);
 
-        // Buyer initiates purchase via Telegram Bot -> sends PNG QR without manual proof button
+        // Spy on TelegramQrImageService to guarantee exact EMVCo payload (000201..., >100 chars) is rendered
+        $capturedPayloads = [];
+        $realQr = new TelegramQrImageService;
+        $this->app->instance(TelegramQrImageService::class, new class($realQr, $capturedPayloads) extends TelegramQrImageService
+        {
+            public array $captured = [];
+
+            public function __construct(private TelegramQrImageService $inner, &$ref)
+            {
+                $this->captured = &$ref;
+            }
+
+            public function renderPng(string $qrisPayload, ?string $orderCode = null, ?int $amountIdr = null, string $title = 'TRINET QRIS', ?string $chatId = null): string
+            {
+                $this->captured[] = $qrisPayload;
+
+                return $this->inner->renderPng($qrisPayload, $orderCode, $amountIdr, $title, $chatId);
+            }
+        });
+
+        // Buyer initiates purchase via Telegram Bot -> sends real EMVCo QR PNG without payment_link or manual proof button
         app(CustomerVoucherHandler::class)->createAndSendVoucherOrder($buyer, $profile->id, 1);
+
+        $this->assertCount(1, $capturedPayloads);
+        $this->assertStringStartsWith('000201', $capturedPayloads[0]);
+        $this->assertGreaterThan(100, strlen($capturedPayloads[0]));
+        $this->assertSame(self::SAMPLE_QR_STRING, $capturedPayloads[0]);
 
         $order = VoucherOrder::query()->where('gateway_reference', 'INV-VOUCHER-777')->firstOrFail();
         $this->assertSame('meldapay', $order->gateway_provider);
         $this->assertSame('pending', $order->payment_status);
 
-        // Verify Telegram photo sent without "Kirim Bukti Pembayaran" button, and with Link Pembayaran
+        // Verify Telegram photo sent WITHOUT "Link Pembayaran", WITHOUT payment_link URL, and WITHOUT "Kirim Bukti Pembayaran"
         Http::assertSent(fn ($req) => str_contains($req->url(), 'sendPhoto')
             && str_contains($req->body(), '777888')
-            && str_contains($req->body(), 'Link Pembayaran')
+            && str_contains($req->body(), 'Cek Status Pembayaran')
+            && str_contains($req->body(), 'Batalkan Pesanan')
+            && ! str_contains($req->body(), 'Link Pembayaran')
+            && ! str_contains($req->body(), 'meldapay.com/pay')
             && ! str_contains($req->body(), 'Kirim Bukti Pembayaran'));
 
         // Fire MeldaPay deposit.paid webhook TWICE (idempotency test)
@@ -391,13 +424,15 @@ class MeldaPayGatewayTest extends TestCase
             'https://api.telegram.org/*' => Http::response(['ok' => true, 'result' => ['message_id' => 99]], 200),
         ]);
 
-        // Initiate via MemberPortal Web (or Telegram FamilyMemberHandler)
+        // Initiate via MemberPortal Web -> no MeldaPay external payment_link rendered anywhere
         Livewire::test(MemberPortal::class)
             ->set('identifier', 'KEL-DEWI')
             ->call('signIn')
             ->call('payEarlyNow')
             ->assertSee('Biaya Admin QRIS')
-            ->assertSee('Buka Halaman Pembayaran MeldaPay')
+            ->assertSee('Cek Status Pembayaran')
+            ->assertDontSee('Buka Halaman Pembayaran MeldaPay')
+            ->assertDontSee('meldapay.com/pay/INV-FAM-888')
             ->assertDontSee('Konfirmasi Pembayaran via WhatsApp');
 
         $invoice = FamilyInvoice::query()->where('gateway_reference', 'INV-FAM-888')->firstOrFail();
@@ -500,5 +535,121 @@ class MeldaPayGatewayTest extends TestCase
             && ($req['chat_id'] ?? null) === '999001'
             && str_contains((string) ($req['text'] ?? ''), 'Saldo MeldaPay')
             && str_contains((string) ($req['text'] ?? ''), 'Rp 250.000'));
+    }
+
+    public function test_meldapay_scheduled_auto_poller_settles_pending_telegram_order_and_family_invoice_idempotently(): void
+    {
+        $this->configureMeldaPayAsDefault('LIVE_KEY', 'whsec_autopoller');
+
+        $profile = VoucherProfile::query()->where('is_public_qris', true)->orderBy('price_idr')->firstOrFail();
+        $buyer = TelegramUser::query()->create([
+            'telegram_chat_id' => '333222111',
+            'full_name' => 'Pembeli AutoPoll',
+            'role' => 'customer',
+        ]);
+
+        $member = FamilyMember::query()->where('access_code', 'KEL-BUDI')->firstOrFail();
+        $initialDue = Carbon::create(2027, 2, 10, 0, 0, 0, 'Asia/Jakarta');
+        $member->forceFill([
+            'status' => 'isolated',
+            'billing_day' => 10,
+            'next_due_date' => $initialDue->toDateString(),
+            'monthly_price_idr' => 150000,
+        ])->save();
+
+        $tgFamily = TelegramUser::query()->create([
+            'telegram_chat_id' => '444333222',
+            'full_name' => 'Pak Budi',
+            'role' => 'customer',
+            'family_member_id' => $member->id,
+            'notifications_enabled' => true,
+        ]);
+
+        Http::fake([
+            'https://meldapay.com/api/v1/create/qris*' => Http::sequence()
+                ->push([
+                    'success' => true,
+                    'invoice_id' => 'INV-POLL-VOUCHER',
+                    'amount' => (int) $profile->price_idr,
+                    'fee' => 50,
+                    'total' => (int) $profile->price_idr + 50,
+                    'net_amount' => (int) $profile->price_idr,
+                    'qr_string' => self::SAMPLE_QR_STRING,
+                    'payment_link' => 'https://meldapay.com/pay/INV-POLL-VOUCHER',
+                    'expired_at' => now()->utc()->addMinutes(15)->toIso8601String(),
+                ], 200)
+                ->push([
+                    'success' => true,
+                    'invoice_id' => 'INV-POLL-FAMILY',
+                    'amount' => 150000,
+                    'fee' => 900,
+                    'total' => 150900,
+                    'net_amount' => 150000,
+                    'qr_string' => self::SAMPLE_QR_STRING,
+                    'payment_link' => 'https://meldapay.com/pay/INV-POLL-FAMILY',
+                    'expired_at' => now()->utc()->addMinutes(15)->toIso8601String(),
+                ], 200),
+            'https://meldapay.com/api/v1/check/qris?invoice_id=INV-POLL-VOUCHER' => Http::response([
+                'invoice_id' => 'INV-POLL-VOUCHER',
+                'amount' => (int) $profile->price_idr,
+                'fee' => 50,
+                'total' => (int) $profile->price_idr + 50,
+                'net_amount' => (int) $profile->price_idr,
+                'status' => 'paid',
+                'completed_at' => now()->utc()->toIso8601String(),
+            ], 200),
+            'https://meldapay.com/api/v1/check/qris?invoice_id=INV-POLL-FAMILY' => Http::response([
+                'invoice_id' => 'INV-POLL-FAMILY',
+                'amount' => 150000,
+                'fee' => 900,
+                'total' => 150900,
+                'net_amount' => 150000,
+                'status' => 'paid',
+                'completed_at' => now()->utc()->toIso8601String(),
+            ], 200),
+            'https://api.telegram.org/*' => Http::response(['ok' => true, 'result' => ['message_id' => 50]], 200),
+        ]);
+
+        // Create pending Telegram voucher order AND pending Telegram family invoice
+        app(CustomerVoucherHandler::class)->createAndSendVoucherOrder($buyer, $profile->id, 1);
+        app(FamilyMemberHandler::class)->initiateFamilyPayment($tgFamily);
+
+        // Ensure family Telegram QR photo also NEVER exposes MeldaPay payment_link
+        Http::assertSent(fn ($req) => str_contains($req->url(), 'sendPhoto')
+            && str_contains($req->body(), '444333222')
+            && str_contains($req->body(), 'Cek Status Pembayaran')
+            && ! str_contains($req->body(), 'Link Pembayaran')
+            && ! str_contains($req->body(), 'meldapay.com/pay'));
+
+        // Run scheduled auto-poller (simulating webhook missed/delayed)
+        $firstRun = app(MeldaPayAutoPollService::class)->pollPending(0);
+        $this->assertSame(1, $firstRun['settled_orders']);
+        $this->assertSame(1, $firstRun['settled_invoices']);
+
+        $order = VoucherOrder::query()->where('gateway_reference', 'INV-POLL-VOUCHER')->with('items.voucher')->firstOrFail();
+        $this->assertSame('paid', $order->payment_status);
+        $this->assertSame('fulfilled', $order->fulfillment_status);
+        $this->assertNotNull($order->items->first()?->voucher);
+
+        $member->refresh();
+        $this->assertSame('active', $member->status);
+        $this->assertSame('2027-03-10', $member->next_due_date->toDateString());
+
+        // Telegram buyer received voucher & family member received Paid Receipt automatically
+        Http::assertSent(fn ($req) => str_contains($req->url(), 'sendMessage')
+            && ($req['chat_id'] ?? null) === '333222111'
+            && str_contains((string) ($req['text'] ?? ''), 'Voucher TRINET Aktif'));
+        Http::assertSent(fn ($req) => str_contains($req->url(), 'sendMessage')
+            && ($req['chat_id'] ?? null) === '444333222'
+            && str_contains((string) ($req['text'] ?? ''), 'KWITANSI PEMBAYARAN LUNAS'));
+
+        // Second run is 100% idempotent (0 pending remaining, due date unchanged)
+        $secondRun = app(MeldaPayAutoPollService::class)->pollPending(0);
+        $this->assertSame(0, $secondRun['checked_orders']);
+        $this->assertSame(0, $secondRun['checked_invoices']);
+        $this->assertSame('2027-03-10', $member->fresh()->next_due_date->toDateString());
+
+        // Artisan command works cleanly
+        $this->artisan('meldapay:poll-pending')->assertExitCode(0);
     }
 }

@@ -3,6 +3,7 @@
 namespace App\Services\Telegram\Handlers;
 
 use App\Models\SystemSetting;
+use App\Models\TelegramLog;
 use App\Models\TelegramUser;
 use App\Models\VoucherOrder;
 use App\Models\VoucherProfile;
@@ -14,6 +15,7 @@ use App\Services\Telegram\TelegramConfigService;
 use App\Services\Telegram\TelegramQrImageService;
 use App\Support\Formatters;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 use Throwable;
 
@@ -305,27 +307,41 @@ class CustomerVoucherHandler
                 ."• Batas Bayar: <b>{$expiryWib}</b>\n\n"
                 .($isManual
                     ? 'Silakan scan QRIS di atas dengan nominal pas, lalu tekan <b>📸 Kirim Bukti Pembayaran</b>.'
-                    : 'Scan QRIS di atas melalui e-wallet / m-banking. Kode voucher otomatis dikirim begitu pembayaran lunas.');
+                    : 'Scan QRIS di atas melalui e-wallet / m-banking. Pembayaran dicek otomatis dan kode voucher langsung dikirim begitu lunas.');
 
             $buttons = [
                 [['text' => '🔄 Cek Status Pembayaran', 'callback_data' => "cust:ord_chk:{$order->id}"]],
             ];
-            if ($isMeldaPay && ! empty($order->payment_link)) {
-                $buttons[] = [['text' => '🔗 Link Pembayaran', 'url' => $order->payment_link]];
-            }
             if ($isManual) {
                 $buttons[] = [['text' => '📸 Kirim Bukti Pembayaran', 'callback_data' => "cust:ord_proof:{$order->id}"]];
             }
             $buttons[] = [['text' => '❌ Batalkan Pesanan', 'callback_data' => "cust:ord_cancel:{$order->id}"]];
             $markup = ['inline_keyboard' => $buttons];
 
-            if (! empty($order->qris_payload)) {
-                $png = $this->qrImage->renderPng($order->qris_payload, $order->order_code, $totalPayable, 'TRINET QRIS');
+            if ($this->qrImage->isValidQrisPayload($order->qris_payload)) {
+                $png = $this->qrImage->renderPng((string) $order->qris_payload, $order->order_code, $totalPayable, 'TRINET QRIS', $user->telegram_chat_id);
                 $this->api->sendPhotoBinary($user->telegram_chat_id, $png, "qris-{$order->order_code}.png", $caption, $markup);
-            } elseif (! empty($order->qris_image_url)) {
-                $this->api->sendPhotoByIdOrUrl($user->telegram_chat_id, $order->qris_image_url, $caption, $markup);
+            } elseif ($isMeldaPay && ! empty($order->qris_image_url)) {
+                $this->logQrFallback($user->telegram_chat_id, $order->order_code, 'qr_string MeldaPay kosong/tidak valid, menggunakan qris_image resmi MeldaPay.');
+                $downloaded = $this->downloadImageBytes((string) $order->qris_image_url);
+                if ($downloaded !== null) {
+                    $this->api->sendPhotoBinary($user->telegram_chat_id, $downloaded, "qris-{$order->order_code}.png", $caption, $markup);
+                } else {
+                    $this->api->sendPhotoByIdOrUrl($user->telegram_chat_id, (string) $order->qris_image_url, $caption, $markup);
+                }
+            } elseif ($isManual && ! empty($order->qris_image_url)) {
+                $this->api->sendPhotoByIdOrUrl($user->telegram_chat_id, (string) $order->qris_image_url, $caption, $markup);
             } else {
-                $this->api->sendMessage($user->telegram_chat_id, $caption, $markup);
+                // Strictly forbid encoding order_code or short strings into a fake QR
+                $this->logQrFallback($user->telegram_chat_id, $order->order_code, 'Payload QRIS EMVCo tidak valid/kosong (harus diawali 000201 & >= 60 karakter).');
+                $this->api->sendMessage(
+                    $user->telegram_chat_id,
+                    "⚠️ Maaf, gambar QRIS untuk Order <code>{$order->order_code}</code> gagal dibuat karena data QRIS belum valid. Silakan coba beberapa saat lagi atau hubungi Admin.",
+                    ['inline_keyboard' => [
+                        [['text' => '🔄 Cek Status Pembayaran', 'callback_data' => "cust:ord_chk:{$order->id}"]],
+                        [['text' => '🏠 Menu Utama', 'callback_data' => 'cust:menu']],
+                    ]]
+                );
             }
 
             // Real-time Admin alert for new voucher order
@@ -415,9 +431,7 @@ class CustomerVoucherHandler
         $buttons = [];
         if ($order->payment_status === 'pending') {
             $buttons[] = [['text' => '🔄 Cek Ulang', 'callback_data' => "cust:ord_chk:{$order->id}"]];
-            if ($order->providerKey() === 'meldapay' && ! empty($order->payment_link)) {
-                $buttons[] = [['text' => '🔗 Link Pembayaran', 'url' => $order->payment_link]];
-            }
+            $buttons[] = [['text' => '❌ Batalkan Pesanan', 'callback_data' => "cust:ord_cancel:{$order->id}"]];
         }
         $buttons[] = [['text' => '🏠 Menu Utama', 'callback_data' => 'cust:menu']];
 
@@ -592,6 +606,37 @@ class CustomerVoucherHandler
 
         foreach ($this->config->adminChatIds() as $adminId) {
             $this->api->sendMessage($adminId, $msg, $markup);
+        }
+    }
+
+    protected function downloadImageBytes(string $url): ?string
+    {
+        try {
+            $resp = Http::timeout(10)->get($url);
+            if ($resp->successful() && strlen($resp->body()) > 100) {
+                return $resp->body();
+            }
+        } catch (Throwable) {
+            // Fallback to URL
+        }
+
+        return null;
+    }
+
+    protected function logQrFallback(string $chatId, string $orderCode, string $message): void
+    {
+        try {
+            TelegramLog::query()->create([
+                'direction' => 'outbound',
+                'telegram_chat_id' => $chatId,
+                'event_type' => 'qris_invalid_payload',
+                'command_or_action' => $orderCode,
+                'payload_summary' => ['order_code' => $orderCode],
+                'status' => 'failed',
+                'error_message' => $message,
+                'created_at' => now()->utc(),
+            ]);
+        } catch (Throwable) {
         }
     }
 

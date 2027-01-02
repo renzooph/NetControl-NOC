@@ -440,6 +440,8 @@ class FamilyBillingService
             'payment_expires_at' => $expiresAt,
         ])->save();
 
+        $isMeldaPay = $gateway->provider === 'meldapay';
+
         return [
             'success' => true,
             'status' => 'pending',
@@ -453,8 +455,9 @@ class FamilyBillingService
             'net_amount_idr' => $netAmountIdr,
             'qris_payload' => $res->qrisPayload,
             'qris_image_url' => $res->qrisImageUrl,
-            'payment_link' => $res->paymentLink,
-            'payment_url' => $res->paymentLink ?: $res->qrisImageUrl,
+            // Never expose MeldaPay's external checkout URL to customer UI
+            'payment_link' => $isMeldaPay ? null : $res->paymentLink,
+            'payment_url' => $isMeldaPay ? null : ($res->paymentLink ?: $res->qrisImageUrl),
             'expires_at' => $expiresAt?->toIso8601String(),
         ];
     }

@@ -5,6 +5,7 @@ namespace App\Services\Telegram\Handlers;
 use App\Models\FamilyInvoice;
 use App\Models\FamilyMember;
 use App\Models\PaymentGateway;
+use App\Models\TelegramLog;
 use App\Models\TelegramUser;
 use App\Services\Family\FamilyBillingService;
 use App\Services\Payment\Adapters\ManualQrisGatewayAdapter;
@@ -15,6 +16,7 @@ use App\Services\Telegram\TelegramConfigService;
 use App\Services\Telegram\TelegramQrImageService;
 use App\Support\Formatters;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Http;
 use Throwable;
 
 class FamilyMemberHandler
@@ -310,7 +312,6 @@ class FamilyMemberHandler
             // Check if manual_qris is configured even when auto gateway is not active
             $qrisPayload = $session['qris_payload'] ?? $invoice->qris_payload;
             $qrisImageUrl = $session['qris_image_url'] ?? $invoice->qris_image_url;
-            $paymentLink = $session['payment_link'] ?? $invoice->payment_link;
             $provider = $session['provider'] ?? $invoice->payment_gateway;
 
             if (empty($qrisPayload) && empty($qrisImageUrl)) {
@@ -332,7 +333,7 @@ class FamilyMemberHandler
             $totalPayable = $invoice->effectiveTotalPayableIdr();
             $buyerFee = $invoice->buyerFeeIdr();
             $expiryLine = $invoice->payment_expires_at
-                ? "• Batas Bayar: <b>".Formatters::jakartaTime($invoice->payment_expires_at, 'H:i')."</b>\n"
+                ? '• Batas Bayar: <b>'.Formatters::jakartaTime($invoice->payment_expires_at, 'H:i')."</b>\n"
                 : '';
 
             $priceBlock = $isMeldaPay
@@ -350,14 +351,12 @@ class FamilyMemberHandler
                 .$expiryLine."\n"
                 .($isManual
                     ? 'Scan QRIS di atas dengan nominal pas, lalu klik <b>📸 Kirim Bukti Pembayaran</b>.'
-                    : 'Scan QRIS / buka link pembayaran di bawah. Akun otomatis aktif & kwitansi dikirim setelah lunas.');
+                    : 'Scan QRIS di atas melalui e-wallet / m-banking. Pembayaran dicek otomatis — akun langsung aktif & kwitansi dikirim setelah lunas.');
 
             $buttons = [
                 [['text' => '🔄 Cek Status Pembayaran', 'callback_data' => "fam:inv_chk:{$invoice->id}"]],
             ];
-            if ($isMeldaPay && ! empty($paymentLink) && str_starts_with((string) $paymentLink, 'http')) {
-                $buttons[] = [['text' => '🔗 Link Pembayaran', 'url' => $paymentLink]];
-            } elseif (! $isMeldaPay && ! empty($session['payment_url']) && str_starts_with((string) $session['payment_url'], 'http')) {
+            if (! $isMeldaPay && ! $isManual && ! empty($session['payment_url']) && str_starts_with((string) $session['payment_url'], 'http')) {
                 $buttons[] = [['text' => '🌐 Buka Halaman Pembayaran', 'url' => $session['payment_url']]];
             }
             if ($isManual) {
@@ -365,13 +364,24 @@ class FamilyMemberHandler
             }
             $buttons[] = [['text' => '⬅️ Kembali ke Portal', 'callback_data' => 'fam:portal']];
 
-            if (! empty($qrisPayload)) {
-                $png = $this->qrImage->renderPng($qrisPayload, $invoice->invoice_number, $totalPayable, 'TRINET TAGIHAN');
+            if ($this->qrImage->isValidQrisPayload($qrisPayload)) {
+                $png = $this->qrImage->renderPng((string) $qrisPayload, $invoice->invoice_number, $totalPayable, 'TRINET TAGIHAN', $user->telegram_chat_id);
                 $this->api->sendPhotoBinary($user->telegram_chat_id, $png, "tagihan-{$invoice->invoice_number}.png", $caption, ['inline_keyboard' => $buttons]);
-            } elseif (! empty($qrisImageUrl)) {
+            } elseif ($isMeldaPay && ! empty($qrisImageUrl)) {
+                $this->logQrFallback($user->telegram_chat_id, $invoice->invoice_number, 'qr_string MeldaPay kosong/tidak valid, menggunakan qris_image resmi MeldaPay.');
+                $downloaded = $this->downloadImageBytes((string) $qrisImageUrl);
+                if ($downloaded !== null) {
+                    $this->api->sendPhotoBinary($user->telegram_chat_id, $downloaded, "tagihan-{$invoice->invoice_number}.png", $caption, ['inline_keyboard' => $buttons]);
+                } else {
+                    $this->api->sendPhotoByIdOrUrl($user->telegram_chat_id, (string) $qrisImageUrl, $caption, ['inline_keyboard' => $buttons]);
+                }
+            } elseif ($isManual && ! empty($qrisImageUrl)) {
                 $this->api->sendPhotoByIdOrUrl($user->telegram_chat_id, (string) $qrisImageUrl, $caption, ['inline_keyboard' => $buttons]);
-            } else {
+            } elseif ($isManual) {
                 $this->api->sendMessage($user->telegram_chat_id, $caption."\n\nℹ️ <i>Pembayaran transfer manual juga dapat dikonfirmasi langsung dengan tombol Kirim Bukti Pembayaran.</i>", ['inline_keyboard' => $buttons]);
+            } else {
+                $this->logQrFallback($user->telegram_chat_id, $invoice->invoice_number, 'Payload QRIS EMVCo tidak valid/kosong (harus diawali 000201 & >= 60 karakter).');
+                $this->api->sendMessage($user->telegram_chat_id, "⚠️ Maaf, gambar QRIS untuk tagihan <code>{$invoice->invoice_number}</code> belum tersedia. Silakan coba kembali atau hubungi Admin.", ['inline_keyboard' => $buttons]);
             }
         } catch (Throwable $e) {
             $this->api->sendMessage($user->telegram_chat_id, '⚠️ Gagal memproses pembayaran: '.e($e->getMessage()));
@@ -445,9 +455,7 @@ class FamilyMemberHandler
         $buttons = [
             [['text' => '🔄 Cek Status Pembayaran', 'callback_data' => "fam:inv_chk:{$invoice->id}"]],
         ];
-        if ($isMeldaPay && ! empty($invoice->payment_link)) {
-            $buttons[] = [['text' => '🔗 Link Pembayaran', 'url' => $invoice->payment_link]];
-        } elseif (! $isMeldaPay) {
+        if (! $isMeldaPay) {
             $buttons[] = [['text' => '📸 Kirim Bukti Pembayaran', 'callback_data' => "fam:inv_proof:{$invoice->id}"]];
         }
         $buttons[] = [['text' => '🏠 Portal Member', 'callback_data' => 'fam:portal']];
@@ -611,6 +619,36 @@ class FamilyMemberHandler
 
         foreach ($chatIds as $cid) {
             $this->api->sendMessage((string) $cid, $text, $markup);
+        }
+    }
+
+    protected function downloadImageBytes(string $url): ?string
+    {
+        try {
+            $resp = Http::timeout(10)->get($url);
+            if ($resp->successful() && strlen($resp->body()) > 100) {
+                return $resp->body();
+            }
+        } catch (Throwable) {
+        }
+
+        return null;
+    }
+
+    protected function logQrFallback(string $chatId, string $invoiceNumber, string $message): void
+    {
+        try {
+            TelegramLog::query()->create([
+                'direction' => 'outbound',
+                'telegram_chat_id' => $chatId,
+                'event_type' => 'qris_invalid_payload',
+                'command_or_action' => $invoiceNumber,
+                'payload_summary' => ['invoice_number' => $invoiceNumber],
+                'status' => 'failed',
+                'error_message' => $message,
+                'created_at' => now()->utc(),
+            ]);
+        } catch (Throwable) {
         }
     }
 

@@ -6,6 +6,7 @@ use App\Jobs\ExpirePendingOrdersJob;
 use App\Jobs\PollClientStatusJob;
 use App\Jobs\PollDeviceHealthJob;
 use App\Jobs\PollInterfaceTrafficJob;
+use App\Jobs\PollPendingMeldaPayPaymentsJob;
 use App\Jobs\PollRouterHeartbeatJob;
 use App\Jobs\PollRouterMetricsJob;
 use App\Jobs\ReconcileRouterJob;
@@ -32,11 +33,17 @@ Schedule::job(new RunScheduledRouterBackupJob)->dailyAt('03:00')->withoutOverlap
 Schedule::job(new SyncHotspotActiveUsersJob)->everyMinute()->withoutOverlapping();
 Schedule::job(new CheckVoucherExpirationsJob)->everyTwoMinutes()->withoutOverlapping();
 Schedule::job(new ExpirePendingOrdersJob)->everyTwoMinutes()->withoutOverlapping();
+Schedule::job(new PollPendingMeldaPayPaymentsJob)->everyMinute()->withoutOverlapping();
 Schedule::job(new RetryFailedRouterSyncsJob)->everyFiveMinutes()->withoutOverlapping();
 Schedule::job(new ReconcileRouterJob)->everyFifteenMinutes()->withoutOverlapping();
 Schedule::job(new RunDailyFamilyBillingJob)->dailyAt('00:05')->withoutOverlapping(); // 07:05 WIB
 Schedule::job(new CheckMonthlyBillingIsolationJob)->dailyAt('00:15')->withoutOverlapping();
 Schedule::job(new SendDailySalesSummaryJob)->dailyAt('16:55')->withoutOverlapping(); // 23:55 WIB
+
+Artisan::command('meldapay:poll-pending', function (\App\Services\Payment\MeldaPayAutoPollService $poller) {
+    $res = $poller->pollPending();
+    $this->info("MeldaPay Auto-Poll: orders={$res['checked_orders']} (settled={$res['settled_orders']}, expired={$res['expired_orders']}), invoices={$res['checked_invoices']} (settled={$res['settled_invoices']}), errors={$res['errors']}");
+})->purpose('Poll active pending MeldaPay QRIS orders and family invoices with rate-limit pacing');
 
 Artisan::command('trinet:billing-check', function (FamilyBillingService $billing) {
     $res = $billing->runDailyBillingCycle();

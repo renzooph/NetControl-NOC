@@ -289,14 +289,13 @@
 
                     <div class="flex flex-wrap items-center justify-center gap-2 pt-1">
                         @if ($isMeldaPay)
+                            <div class="w-full max-w-md mx-auto rounded-xl bg-sky-50 border border-sky-200 px-3 py-2 text-[11px] text-sky-900 flex items-center justify-center gap-2 mb-1">
+                                <span class="h-2 w-2 rounded-full bg-sky-500 animate-pulse shrink-0"></span>
+                                <span>Status pembayaran dicek otomatis — akun langsung aktif begitu pembayaran QRIS diterima.</span>
+                            </div>
                             <button type="button" wire:click="checkInvoicePaymentStatus" class="px-4 py-2 rounded-xl bg-[#0F172A] hover:bg-slate-800 text-white font-bold cursor-pointer">
                                 🔄 Cek Status Pembayaran
                             </button>
-                            @if (! empty($paymentResult['payment_link']))
-                                <a href="{{ $paymentResult['payment_link'] }}" target="_blank" rel="noopener noreferrer" class="px-4 py-2 rounded-xl border border-sky-300 bg-sky-50 hover:bg-sky-100 text-sky-800 font-bold">
-                                    Buka Halaman Pembayaran MeldaPay &rarr;
-                                </a>
-                            @endif
                         @elseif (! empty($paymentResult['payment_url']) && ! $isManualQris)
                             <a href="{{ $paymentResult['payment_url'] }}" target="_blank" class="px-4 py-2 rounded-xl bg-sky-600 text-white font-bold">Lanjutkan ke Halaman Pembayaran &rarr;</a>
                         @elseif (! empty($paymentResult['whatsapp_url']))
